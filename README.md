@@ -2,11 +2,11 @@
 
 A responsive, browser-based personal finance dashboard built with plain HTML, CSS, and JavaScript. It has no build step, no package dependencies, and no backend.
 
-**Live demo:** https://tech-x-ventures.github.io/Pocket/
+**Live demo:** <a href="https://tech-x-ventures.github.io/Pocket/" target="_blank" rel="noopener noreferrer">https://tech-x-ventures.github.io/Pocket/</a>
 
 ## New here? Start here
 
-New to Pocket? Work through the [onboarding checklist](https://tech-x-ventures.github.io/Pocket/onboarding.html): add your first expense, set a budget, check the charts, try the currency converter, and export your data as CSV.
+New to Pocket? Work through the <a href="https://tech-x-ventures.github.io/Pocket/onboarding.html" target="_blank" rel="noopener noreferrer">onboarding checklist</a>: add your first expense, set a budget, check the charts, try the currency converter, and export your data as CSV.
 
 ## Features
 
@@ -15,7 +15,7 @@ New to Pocket? Work through the [onboarding checklist](https://tech-x-ventures.g
 - Add-money and transfer actions that update the balance and transaction list (simulated, no real money moves).
 - Transaction search and sorting, plus CSV export.
 - Currency selector and converter with currency and country/region labels.
-- Live exchange rates from [open.er-api.com](https://open.er-api.com/). The converter says when a rate is unavailable.
+- Live exchange rates from <a href="https://open.er-api.com/" target="_blank" rel="noopener noreferrer">open.er-api.com</a>. The converter says when a rate is unavailable.
 - Keyboard-friendly dialogs, labelled controls, and reduced-motion support.
 
 ## Run locally
@@ -34,7 +34,7 @@ For live exchange rates the browser needs an internet connection. If the rate se
 
 ## Exchange-rate data
 
-Rates come from the free Open Access endpoint of [ExchangeRate-API](https://www.exchangerate-api.com). It updates once per day, is rate limited, and requires attribution, which is why the page footer links back to them. See their [terms](https://www.exchangerate-api.com/terms).
+Rates come from the free Open Access endpoint of <a href="https://www.exchangerate-api.com" target="_blank" rel="noopener noreferrer">ExchangeRate-API</a>. It updates once per day, is rate limited, and requires attribution, which is why the page footer links back to them. See their <a href="https://www.exchangerate-api.com/terms" target="_blank" rel="noopener noreferrer">terms</a>.
 
 ## Manual smoke test
 
