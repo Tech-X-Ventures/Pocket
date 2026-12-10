@@ -2,7 +2,11 @@
 
 A responsive, browser-based personal finance dashboard built with plain HTML, CSS, and JavaScript. It has no build step, no package dependencies, and no backend.
 
-**Live demo:** https://tech-x-ventures.github.io/pocket/
+**Live demo:** https://tech-x-ventures.github.io/Pocket/
+
+## New here? Start here
+
+New to Pocket? Work through the [onboarding checklist](https://tech-x-ventures.github.io/Pocket/onboarding.html): add your first expense, set a budget, check the charts, try the currency converter, and export your data as CSV.
 
 ## Features
 

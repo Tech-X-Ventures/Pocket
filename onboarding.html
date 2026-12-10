@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Onboarding — Pocket | Modern Expense Tracker</title>
+  <meta name="description" content="New to Pocket? A short checklist to get started: add your first expense, set a budget, check the charts and export your data." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: 'Inter', system-ui, sans-serif; background: #0f1530; color: #e8ecf8; min-height: 100vh; }
+    .wrap { max-width: 720px; margin: 0 auto; padding: 48px 20px 64px; }
+    a { color: #2ee6a8; }
+    .back { display: inline-block; margin-bottom: 24px; text-decoration: none; font-weight: 600; }
+    h1 { font-size: 34px; margin: 0 0 8px; }
+    .sub { color: #aab3d0; font-size: 16px; line-height: 1.6; margin: 0 0 28px; }
+    .progress { background: #1a2145; border: 1px solid #2a335e; border-radius: 12px; padding: 14px 18px; margin-bottom: 24px; font-weight: 600; }
+    .progress-bar { height: 8px; background: #2a335e; border-radius: 99px; margin-top: 10px; overflow: hidden; }
+    .progress-fill { height: 100%; background: #2ee6a8; width: 0%; transition: width .3s; }
+    .step { background: #171d3d; border: 1px solid #2a335e; border-radius: 14px; padding: 18px 20px; margin-bottom: 14px; display: flex; gap: 14px; align-items: flex-start; }
+    .step input { width: 22px; height: 22px; margin-top: 2px; accent-color: #2ee6a8; flex-shrink: 0; cursor: pointer; }
+    .step h2 { font-size: 17px; margin: 0 0 4px; }
+    .step p { margin: 0; color: #aab3d0; font-size: 14px; line-height: 1.55; }
+    .step.done h2 { text-decoration: line-through; color: #7c86ab; }
+    .note { color: #8a93b5; font-size: 13px; line-height: 1.6; margin-top: 28px; }
+    .cta { display: inline-block; margin-top: 24px; background: #2ee6a8; color: #06281c; font-weight: 700; padding: 12px 22px; border-radius: 10px; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <a class="back" href="index.html">← Back to Pocket dashboard</a>
+    <h1>Welcome to Pocket 👋</h1>
+    <p class="sub">Pocket is a modern expense tracker that runs entirely in your browser. No account, no login — your data stays on your device. Work through this short checklist and you will know your way around in five minutes.</p>
+
+    <div class="progress"><span id="progressText">0 of 5 done</span><div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div></div>
+
+    <div class="step"><input type="checkbox" data-step="1" id="s1"><div><h2><label for="s1">1. Add your first expense</label></h2><p>Open the dashboard and add a transaction — what you spent, how much, and which category. This is the heart of Pocket: every chart and budget is built from your transactions.</p></div></div>
+
+    <div class="step"><input type="checkbox" data-step="2" id="s2"><div><h2><label for="s2">2. Set your monthly budget</label></h2><p>Set a budget for the month (for example $500). The dashboard shows how much of it you have used, so you can see at a glance whether you are on track.</p></div></div>
+
+    <div class="step"><input type="checkbox" data-step="3" id="s3"><div><h2><label for="s3">3. Check the spending charts</label></h2><p>Look at the spending trends chart and the category breakdown. It shows where your money actually goes — most people are surprised by at least one category.</p></div></div>
+
+    <div class="step"><input type="checkbox" data-step="4" id="s4"><div><h2><label for="s4">4. Try the currency converter</label></h2><p>Switch the dashboard currency or use the converter to see amounts in another currency. Live rates come from ExchangeRate-API when you are online; saved rates are used offline.</p></div></div>
+
+    <div class="step"><input type="checkbox" data-step="5" id="s5"><div><h2><label for="s5">5. Export your data as CSV</label></h2><p>Export your transactions to a CSV file so you always have your own copy. Your data lives in this browser only — export it before clearing browser data or switching devices.</p></div></div>
+
+    <a class="cta" href="index.html">Open the dashboard →</a>
+
+    <p class="note">Privacy: Pocket has no server, no account and no cloud sync. Dashboard details, budgets, accounts and your profile photo are stored in this browser's localStorage. Bank connections and real money transfers are not supported — never enter bank credentials here.</p>
+  </div>
+  <script>
+    (function () {
+      var KEY = 'pocket-onboarding-done';
+      var boxes = Array.prototype.slice.call(document.querySelectorAll('input[type=checkbox]'));
+      var saved = {};
+      try { saved = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { saved = {}; }
+      function render() {
+        var done = 0;
+        boxes.forEach(function (b) {
+          b.checked = !!saved[b.dataset.step];
+          b.closest('.step').classList.toggle('done', b.checked);
+          if (b.checked) done++;
+        });
+        document.getElementById('progressText').textContent = done + ' of ' + boxes.length + ' done';
+        document.getElementById('progressFill').style.width = (done / boxes.length * 100) + '%';
+      }
+      boxes.forEach(function (b) {
+        b.addEventListener('change', function () {
+          saved[b.dataset.step] = b.checked;
+          try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch (e) {}
+          render();
+        });
+      });
+      render();
+    })();
+  </script>
+</body>
+</html>
