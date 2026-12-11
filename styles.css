@@ -1336,8 +1336,7 @@ select:focus-visible,
   font-size: 0.86rem;
 }
 
-.amount.negative {
-  color: var(--text);
+.amount.negative {  color: #b42318;
 }
 
 .time-stamp {
