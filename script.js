@@ -346,7 +346,7 @@ function updateCurrencyConverter() {
 }
 
 function formatCurrency(value, currency = dashboardDetails.currency) {
-  return new Intl.NumberFormat("en-US", {
+  return new Intl.NumberFormat(currency === "INR" ? "en-IN" : "en-US", {
     style: "currency",
     currency,
   }).format(value);
