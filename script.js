@@ -25,7 +25,7 @@ const recentMonthLabels = Array.from({ length: 6 }, (_, i) => (
 ));
 const defaultDashboardDetails = {
   version: 1,
-  greeting: "Good morning",
+  greeting: today.getHours() < 12 ? "Good morning" : today.getHours() < 18 ? "Good afternoon" : "Good evening",
   name: "Alex",
   subtitle: "Here's an overview of your finances",
   period: new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric" }).format(today),
