@@ -1822,3 +1822,20 @@ canvas {
     white-space: normal;
   }
 }
+
+/* Pocket P2-6 — First paint (12 Dec 2026).
+ * The browser had to lay out every panel before painting anything, even
+ * the ones below the fold. These rules let it defer the below-fold work:
+ * content-visibility: auto on the transactions, spending, rate, trend,
+ * details and next-steps panels, with an intrinsic-size reserve so the
+ * scrollbar does not jump when they render. The hero (balance) and the
+ * top bar are left untouched — they are the first paint. */
+.transactions-panel,
+.spending-card,
+.rate-card,
+.trend-panel,
+.dashboard-details,
+.next-steps-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 400px;
+}
