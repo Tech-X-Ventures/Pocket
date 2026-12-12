@@ -1,0 +1,21 @@
+# Pocket CI (12 Dec 2026). Runs the smoke tests on every push to main
+# and on every pull request. No dependencies to install: the tests use
+# only the Node.js standard library (node:test, node:assert).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Run Pocket smoke tests
+        run: node --test tests/smoke.test.mjs
