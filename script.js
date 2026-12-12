@@ -2053,7 +2053,7 @@ loadExchangeRates();
     try {
       var data = reconcile();
       if (!data) return;
-      var row = document.querySelector('.balance-row');
+      var row = document.querySelector('.balance-box');
       if (!row) return;
       var caption = document.querySelector('.pocket-balance-link');
       if (!caption) {
