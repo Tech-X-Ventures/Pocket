@@ -1875,3 +1875,61 @@ loadExchangeRates();
   } catch (err) { console.warn('Pocket P1-3 migration (wrap):', err); }
   window.addEventListener('load', function () { try { sync(readDetails()); } catch (e) {} });
 })();
+
+/* Pocket P1-4 — Balance / transactions connection (12 Dec 2026).
+ * The balance used to sit apart from the transaction list. This module
+ * connects them visibly: a reconciliation caption under the balance shows
+ * this month's money in, money out and transaction count, recomputed from
+ * the same transactions the list renders. It updates on every render (by
+ * wrapping renderTransactions) and clicking it scrolls to the list.
+ * Display only — it never changes the balance itself. */
+(function pocketP1BalanceLink() {
+  if (window.__pocketP1BalanceLink) return; window.__pocketP1BalanceLink = true;
+  function reconcile() {
+    try {
+      var txs = (dashboardDetails && Array.isArray(dashboardDetails.transactions)) ? dashboardDetails.transactions : [];
+      var month = periodKey(new Date());
+      var income = 0, expenses = 0, count = 0;
+      txs.forEach(function (tx) {
+        if (transactionPeriodKey(tx) !== month) return;
+        count++;
+        if (tx.amount >= 0) income += tx.amount; else expenses += -tx.amount;
+      });
+      return { balance: balance, income: income, expenses: expenses, count: count, net: income - expenses, month: month };
+    } catch (e) { return null; }
+  }
+  window.PocketReconcile = reconcile;
+  function updateCaption() {
+    try {
+      var data = reconcile();
+      if (!data) return;
+      var row = document.querySelector('.balance-row');
+      if (!row) return;
+      var caption = document.querySelector('.pocket-balance-link');
+      if (!caption) {
+        caption = document.createElement('button');
+        caption.type = 'button';
+        caption.className = 'pocket-balance-link';
+        caption.style.cssText = 'display:block;margin:6px 0 0;padding:0;border:0;background:none;color:#475569;font-size:12px;text-align:left;cursor:pointer;text-decoration:underline;';
+        caption.addEventListener('click', function () {
+          var panel = document.querySelector('.transactions-panel');
+          if (panel) panel.scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
+        });
+        row.insertAdjacentElement('afterend', caption);
+      }
+      var label = data.month.slice(0, 4) + '-' + data.month.slice(5);
+      caption.textContent = formatDashboardCurrency(data.income) + ' in \u00B7 ' + formatDashboardCurrency(data.expenses) + ' out \u00B7 ' + data.count + ' transaction' + (data.count === 1 ? '' : 's') + ' in ' + label + ' \u2014 balance updates with every expense';
+      caption.title = 'See the transactions behind this balance';
+    } catch (err) { console.warn('Pocket P1-4 balance link:', err); }
+  }
+  window.addEventListener('load', function () {
+    try {
+      updateCaption();
+      var origRender = renderTransactions;
+      renderTransactions = function () {
+        origRender();
+        try { updateCaption(); } catch (e) {}
+      };
+    } catch (err) { console.warn('Pocket P1-4 balance link (load):', err); }
+  });
+})();
