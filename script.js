@@ -2258,3 +2258,87 @@ loadExchangeRates();
     } catch (err) { console.warn('Pocket P1-8 JSON backup:', err); }
   });
 })();
+
+/* Pocket P1-9 — Signed sort (12 Dec 2026).
+ * The sort button only cycled absolute amounts, so income and expenses
+ * were mixed by size and the sign was ignored. This module adds a sort
+ * menu next to it: newest / oldest by date, income first or expenses
+ * first by SIGNED amount (so a \u2212\u20B9500 expense sorts below a +\u20B9200
+ * deposit, not above it), and amount low/high. The choice survives
+ * re-renders by wrapping sortTransactions; the old button still works and
+ * resets the menu to match. */
+(function pocketP1SignedSort() {
+  if (window.__pocketP1SignedSort) return; window.__pocketP1SignedSort = true;
+  var mode = 'default';
+  function signedAmount(item) {
+    var value = Number(item.dataset.amount) || 0;
+    var amountEl = item.querySelector('.amount');
+    var negative = amountEl && amountEl.classList.contains('negative');
+    return negative ? -value : value;
+  }
+  function applySort() {
+    try {
+      if (!transactionList) return;
+      if (mode === 'default') return;
+      var items = Array.prototype.slice.call(transactionList.children);
+      if (mode === 'signed-income') items.sort(function (a, b) { return signedAmount(b) - signedAmount(a); });
+      else if (mode === 'signed-expense') items.sort(function (a, b) { return signedAmount(a) - signedAmount(b); });
+      else if (mode === 'date-asc') items.sort(function (a, b) { return (a.dataset.date || '').localeCompare(b.dataset.date || '') || (Number(a.dataset.created) - Number(b.dataset.created)); });
+      else if (mode === 'date-desc') items.sort(function (a, b) { return (b.dataset.date || '').localeCompare(a.dataset.date || '') || (Number(b.dataset.created) - Number(a.dataset.created)); });
+      else if (mode === 'amount-asc') items.sort(function (a, b) { return (Number(a.dataset.amount) || 0) - (Number(b.dataset.amount) || 0); });
+      else if (mode === 'amount-desc') items.sort(function (a, b) { return (Number(b.dataset.amount) || 0) - (Number(a.dataset.amount) || 0); });
+      else return;
+      items.forEach(function (item) { transactionList.appendChild(item); });
+    } catch (err) { console.warn('Pocket P1-9 sort:', err); }
+  }
+  window.PocketSort = { apply: applySort, getMode: function () { return mode; } };
+  window.addEventListener('load', function () {
+    try {
+      var sortBtn = document.querySelector('.sort-btn');
+      if (!sortBtn || !sortBtn.parentNode) return;
+      var container = sortBtn.parentNode;
+      if (container.querySelector('#pocket-sort-select')) return;
+      var select = document.createElement('select');
+      select.id = 'pocket-sort-select';
+      select.className = 'sort-btn pocket-sort-select';
+      select.setAttribute('aria-label', 'Sort transactions');
+      var options = [
+        ['default', 'Sort: newest first'],
+        ['date-asc', 'Date: oldest first'],
+        ['signed-income', 'Signed: income first'],
+        ['signed-expense', 'Signed: expenses first'],
+        ['amount-asc', 'Amount: low to high'],
+        ['amount-desc', 'Amount: high to low']
+      ];
+      options.forEach(function (pair) {
+        var opt = document.createElement('option');
+        opt.value = pair[0]; opt.textContent = pair[1];
+        select.appendChild(opt);
+      });
+      select.addEventListener('change', function () {
+        mode = select.value;
+        try {
+          if (mode === 'amount-asc' || mode === 'amount-desc') sortMode = mode;
+          else if (mode === 'default') sortMode = 'default';
+          else sortMode = 'default';
+          if (sortBtn) sortBtn.textContent = mode === 'amount-asc' ? 'Amount: low to high' : mode === 'amount-desc' ? 'Amount: high to low' : 'Sort by';
+        } catch (e) {}
+        applySort();
+      });
+      container.appendChild(select);
+      sortBtn.addEventListener('click', function () {
+        setTimeout(function () {
+          try {
+            mode = sortMode === 'amount-asc' ? 'amount-asc' : sortMode === 'amount-desc' ? 'amount-desc' : 'default';
+            select.value = mode;
+          } catch (e) {}
+        }, 0);
+      });
+      var origSort = sortTransactions;
+      sortTransactions = function () {
+        origSort();
+        try { applySort(); } catch (e) {}
+      };
+    } catch (err) { console.warn('Pocket P1-9 sort (load):', err); }
+  });
+})();
