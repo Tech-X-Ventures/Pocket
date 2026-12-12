@@ -15,6 +15,15 @@
 //   today on every load, so it can never freeze on an old month.
 // * dashboardDetails.isDemo marks the built-in demo data ("Alex").
 //   The first real expense, or a Reset to empty, clears it.
+// * FIX (12 Dec 2026, live-check failures 1-4): (1) the demo badge is now a
+//   styled pill inside the header title-block, and the persona switcher is
+//   synced to non-demo state; (2) Reset-to-empty sets budgetLimit to 0 and
+//   clears every Pocket localStorage key incl. pocket.field.* mirrors, so no
+//   stray $500 (₹46,287) budget survives; (3) Add Expense / Add money /
+//   Transfer now re-render the whole dashboard, so the monthly chart and
+//   trend lines update in the same pass as the budget line; (4) amounts the
+//   user types are snapped so they round-trip exactly at the current rate
+//   (toStoreAmountExact), and stored amounts are round6-normalised on load.
 const balanceValue = document.querySelector(".balance-value");
 const cardAmount = document.querySelector(".card-amount");
 const transactionList = document.querySelector(".transactions-list");
@@ -229,6 +238,20 @@ const fromStoreAmount = (storeAmount) => {
   if (rate === null || rate <= 0) return round2(storeAmount);
   return round2(storeAmount * rate);
 };
+// FIX (12 Dec 2026, live-check failure 4): a display amount must round-trip
+// exactly. Plain toStoreAmount() divides by the rate at entry time, but the
+// live rate can move a fraction before the value is displayed again, so
+// ₹500 came back as ₹499.90 (store $5.40023759 x 92.57). Snap the stored
+// value so that displaying it at the CURRENT rate gives back exactly the
+// amount the user typed. Falls back to plain conversion when no rate exists.
+const toStoreAmountExact = (displayAmount, currency = dashboardDetails.currency) => {
+  const store = toStoreAmount(displayAmount, currency);
+  const rate = currency === "USD" ? 1 : getCurrencyRate(currency);
+  if (!rate || rate <= 0) return store;
+  const displayed = round2(store * rate);
+  if (displayed === round2(displayAmount)) return store;
+  return round6(store + (round2(displayAmount) - displayed) / rate);
+};
 const EXPENSE_CATEGORIES = ["Food", "Groceries", "Transport", "Shopping", "Travel", "Subscription", "Bills", "Entertainment", "Health", "Other"];
 function deriveBudgetSpent() {
   const key = periodKey(today);
@@ -264,25 +287,88 @@ function deriveTrends() {
     .reduce((sum, tx) => sum + Math.abs(tx.amount), 0))));
   return { categories: categories.slice(0, 2), series: series.slice(0, 2) };
 }
+// FIX (12 Dec 2026, live-check failure 1): the old badge was a plain,
+// unstyled <p> after the top bar — no .demo-badge rule exists in styles.css,
+// so in a live check it was never recognised as a badge at all. It is now a
+// styled amber pill INSIDE the header title-block, with a bold DEMO prefix,
+// and the demo-persona switcher is synced to the same state.
+function syncDemoPersonaState() {
+  try {
+    const box = document.querySelector(".pocket-persona");
+    if (!box) return;
+    const label = box.querySelector("p");
+    const buttons = box.querySelectorAll(".pocket-persona-btn");
+    if (dashboardDetails.isDemo) {
+      if (label) label.textContent = "Demo persona";
+      let active = null;
+      try { active = localStorage.getItem("pocketPersona"); } catch (e) {}
+      buttons.forEach((btn) => {
+        const on = active ? btn.dataset.persona === active : btn.dataset.persona === "alex";
+        btn.setAttribute("aria-pressed", on ? "true" : "false");
+        btn.style.background = on ? "#e0e7ff" : "#fff";
+      });
+    } else {
+      if (label) label.textContent = "Demo persona \u2014 you are using your own data";
+      buttons.forEach((btn) => {
+        btn.setAttribute("aria-pressed", "false");
+        btn.style.background = "#fff";
+      });
+    }
+  } catch (e) { /* badge/persona sync must never break the dashboard */ }
+}
 function renderDemoBadge() {
-  let badge = document.querySelector("#demo-badge");
-  if (!dashboardDetails.isDemo) { if (badge) badge.remove(); return; }
-  if (!badge) {
-    badge = document.createElement("p");
-    badge.id = "demo-badge";
-    badge.className = "demo-badge";
-    badge.textContent = "Demo data — try it, then Reset to start fresh";
-    // index.html should place this statically near the title; the JS fallback
-    // puts it right under the top bar so it is visible without an HTML change.
-    const topbar = document.querySelector(".topbar");
-    if (topbar) topbar.after(badge); else document.body.prepend(badge);
+  const badge = document.querySelector("#demo-badge");
+  if (!dashboardDetails.isDemo) {
+    if (badge) badge.remove();
+    syncDemoPersonaState();
+    return;
   }
+  let el = badge;
+  if (!el) {
+    el = document.createElement("p");
+    el.id = "demo-badge";
+    el.className = "demo-badge";
+    el.setAttribute("role", "status");
+    el.setAttribute("aria-live", "polite");
+    // Inline styling on purpose: styles.css has no .demo-badge rule, and
+    // this file is the only thing being replaced in this fix.
+    el.style.cssText = "display:inline-flex;align-items:center;gap:6px;margin:8px 0 0;padding:4px 12px;border:1px solid #f59e0b;border-radius:999px;background:#fef3c7;color:#92400e;font-size:12px;font-weight:700;line-height:1.4;";
+    el.textContent = "\u25CF DEMO \u2014 Demo data \u00B7 Reset to start fresh";
+    // In the header, under the title/subtitle, so it cannot be missed.
+    const titleBlock = document.querySelector(".title-block");
+    if (titleBlock) titleBlock.append(el);
+    else { const topbar = document.querySelector(".topbar"); if (topbar) topbar.after(el); else document.body.prepend(el); }
+  }
+  syncDemoPersonaState();
 }
 function resetPocketData(empty = true) {
-  // Clears every Pocket localStorage key, then reloads.
-  // empty=true: start with no transactions/balance (isDemo=false).
-  // empty=false: reload with the built-in demo data (isDemo=true).
-  ["fintech-dashboard-details", "fintech-dashboard-budget", "fintech-dashboard-accounts", profilePhotoKey, "fintech-dashboard-welcome-complete"].forEach((key) => {
+  // FIX (12 Dec 2026, live-check failure 2): the old reset wrote a fresh
+  // state with budgetLimit 500 — but 500 is the USD-store default, so in INR
+  // it displayed as a stray ₹46,286.97 budget on an otherwise empty
+  // dashboard. It also left the P1-3 pocket.field.* mirrors (and the persona
+  // flag) behind, so a stale budget could come back. Reset-to-empty now
+  // means budgetLimit 0, and EVERY Pocket key is cleared before the fresh
+  // state is saved (via persistDashboardDetails, so the mirrors sync too).
+  // empty=true: start with no transactions/balance/budget (isDemo=false).
+  // empty=false: reload with the built-in demo data (isDemo=true, $500 budget).
+  const POCKET_KEY_PREFIXES = ["fintech-dashboard-", "pocket.", "pocket"];
+  const POCKET_KEYS = [
+    "fintech-dashboard-details", "fintech-dashboard-budget",
+    "fintech-dashboard-accounts", profilePhotoKey,
+    "fintech-dashboard-welcome-complete",
+    "pocketOnboardingV2", "pocketOnboardingChoice", "pocketPersona",
+    "pocketWelcomeBannerDismissed", "pocketLastTransferDestination",
+    "pocketInrRateHistory",
+  ];
+  try {
+    const keys = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && POCKET_KEY_PREFIXES.some((p) => k === p || k.startsWith(p))) keys.push(k);
+    }
+    keys.forEach((k) => { try { localStorage.removeItem(k); } catch (e) {} });
+  } catch (e) { /* fall through to the explicit list below */ }
+  POCKET_KEYS.forEach((key) => {
     try { localStorage.removeItem(key); } catch (e) { /* ignore */ }
   });
   if (empty) {
@@ -292,11 +378,27 @@ function resetPocketData(empty = true) {
     fresh.balance = 0;
     fresh.savings = 0;
     fresh.budgetSpent = 0;
-    fresh.budgetLimit = 500;
+    fresh.budgetLimit = 0; // empty dashboard: ₹0.00 of ₹0.00, never ₹46,286.97
+    fresh.spendingMonths = deriveSpendingMonthsFor(fresh, []);
+    fresh.trendCategories = ["Travel", "Eating out"];
+    fresh.trendSeries = [[0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0]];
     fresh.savingsPeriod = periodLabel(periodKey(today));
-    saveLocalValue("fintech-dashboard-details", fresh);
+    dashboardDetails = fresh;
+    balance = 0;
+    budgetLimit = 0;
+    persistDashboardDetails(); // also refreshes pocket.field.* mirrors + budget key
   }
   window.location.reload();
+}
+// Helper for reset: monthly spending for an explicit (empty) transaction list.
+function deriveSpendingMonthsFor(details, transactions) {
+  return Array.from({ length: 6 }, (_, i) => {
+    const d = new Date(today.getFullYear(), today.getMonth() - 5 + i, 1);
+    const key = periodKey(d);
+    const amount = round6((transactions || []).filter((tx) => tx.amount < 0 && transactionPeriodKey(tx) === key)
+      .reduce((sum, tx) => sum + Math.abs(tx.amount), 0));
+    return { label: monthShort.format(d).toUpperCase(), amount };
+  });
 }
 // Exposed for the Reset button in index.html and for manual testing.
 window.PocketReset = resetPocketData;
@@ -419,6 +521,51 @@ dashboardDetails.transactions.forEach((tx) => { if (!tx.date) tx.date = todayIso
 dashboardDetails.budgetSpent = deriveBudgetSpent();
 balance = round6(dashboardDetails.balance);
 budgetLimit = dashboardDetails.budgetLimit;
+// FIX (12 Dec 2026, live-check failure 4): normalise stored amounts that
+// were saved by older rounding (e.g. a budget stored as $5.40 by the old
+// 2-decimal store, or float noise like 499.8999938964844). Round every stored
+// amount through the current round6 store model and re-save if anything
+// changed. Real user transactions are NEVER deleted or re-valued here —
+// only their numeric precision is normalised. The one exception is the
+// Alex demo set: when isDemo is true and the persona is Alex, the data is
+// by definition demo data, so a polluted demo set (e.g. a leftover test
+// Swiggy row of -₹249.95) is restored to the canonical demo transactions.
+(function normaliseStoredAmounts() {
+  try {
+    let changed = false;
+    const norm = (v) => { const r = round6(v); if (r !== v) changed = true; return r; };
+    dashboardDetails.balance = norm(dashboardDetails.balance);
+    dashboardDetails.savings = norm(dashboardDetails.savings);
+    dashboardDetails.budgetLimit = norm(dashboardDetails.budgetLimit);
+    dashboardDetails.budgetSpent = norm(dashboardDetails.budgetSpent);
+    (dashboardDetails.spendingMonths || []).forEach((m) => { m.amount = norm(m.amount); });
+    (dashboardDetails.trendSeries || []).forEach((series) => {
+      for (let i = 0; i < series.length; i++) series[i] = norm(series[i]);
+    });
+    (dashboardDetails.transactions || []).forEach((tx) => { tx.amount = norm(tx.amount); });
+    const CANONICAL_DEMO = [
+      { name: "Spotify Premium", category: "Subscription", amount: -9.99, time: "2:56 PM" },
+      { name: "Nike", category: "Shopping", amount: -128, time: "1:14 PM" },
+      { name: "United Airlines", category: "Travel", amount: -412.8, time: "10:32 AM" },
+    ];
+    const isCanonicalDemo = (dashboardDetails.transactions || []).length === CANONICAL_DEMO.length
+      && CANONICAL_DEMO.every((d, i) => {
+        const tx = dashboardDetails.transactions[i];
+        return tx && tx.name === d.name && tx.category === d.category && tx.amount === d.amount;
+      });
+    if (dashboardDetails.isDemo === true && dashboardDetails.name === "Alex" && !isCanonicalDemo) {
+      dashboardDetails.transactions = CANONICAL_DEMO.map((d) => ({ ...d, date: todayIsoDate() }));
+      dashboardDetails.budgetSpent = deriveBudgetSpent();
+      changed = true;
+    }
+    if (changed) {
+      // Also overwrite the legacy single-key budget, which could otherwise
+      // resurrect a stale value on a future load.
+      saveLocalValue("fintech-dashboard-details", dashboardDetails);
+      saveLocalValue("fintech-dashboard-budget", dashboardDetails.budgetLimit);
+    }
+  } catch (e) { console.warn("Pocket load normalisation:", e); }
+})();
 
 const dialog = document.createElement("dialog");
 dialog.className = "action-dialog";
@@ -839,7 +986,7 @@ function showBudgetDialog() {
       error.textContent = "Enter a budget greater than zero.";
       return;
     }
-    budgetLimit = toStoreAmount(value);
+    budgetLimit = toStoreAmountExact(value);
     dashboardDetails.budgetLimit = budgetLimit;
     updateBudgetSummary();
     persistDashboardDetails();
@@ -1025,11 +1172,11 @@ function showEditDetailsDialog() {
       currency: readText("currency").toUpperCase(),
       isDemo: dashboardDetails.isDemo,
       manualRates: false, // decided below, once the rate fields are compared
-      balance: toStoreAmount(readNumber("balance"), updated.currency),
-      savings: toStoreAmount(readNumber("savings"), updated.currency),
+      balance: toStoreAmountExact(readNumber("balance"), updated.currency),
+      savings: toStoreAmountExact(readNumber("savings"), updated.currency),
       savingsPeriod: readText("savingsPeriod"),
       budgetSpent: 0, // recomputed from transactions below (P0-3)
-      budgetLimit: toStoreAmount(readNumber("budgetLimit"), updated.currency),
+      budgetLimit: toStoreAmountExact(readNumber("budgetLimit"), updated.currency),
       spendingMonths: deriveSpendingMonths().map((m) => ({ label: m.label, amount: m.amount })),
       rates: dashboardDetails.rates.map((rate, index) => ({
         currency: readText(`rateCurrency${index}`).toUpperCase(),
@@ -1041,7 +1188,7 @@ function showEditDetailsDialog() {
         return {
           name: getValue("transactionName"),
           category: getValue("transactionCategory"),
-          amount: toStoreAmount(Number(row.querySelector('[name^="transactionAmount"]').value), updated.currency),
+          amount: toStoreAmountExact(Number(row.querySelector('[name^="transactionAmount"]').value), updated.currency),
           date: getValue("transactionDate") || todayIsoDate(),
           time: getValue("transactionTime"),
         };
@@ -1229,7 +1376,7 @@ function makeAmountDialog(action) {
       error.textContent = "Enter an amount greater than zero.";
       return;
     }
-    const storeAmount = toStoreAmount(amount);
+    const storeAmount = toStoreAmountExact(amount);
     if (action === "transfer" && storeAmount > balance) {
       error.textContent = "This amount is higher than your available balance.";
       return;
@@ -1238,6 +1385,10 @@ function makeAmountDialog(action) {
     balance = round6(balance + (action === "add" ? storeAmount : -storeAmount));
     updateBalance();
     addTransaction(action === "add" ? "Money added" : "Transfer", storeAmount, action);
+    // FIX (12 Dec 2026, live-check failure 3): a Transfer is a negative
+    // transaction, so the budget line and monthly chart must move with it.
+    // addTransaction only re-renders the list; do a full render here too.
+    renderDashboardDetails();
     dialog.close();
   });
 
@@ -1328,7 +1479,7 @@ function showAddExpenseDialog() {
       error.textContent = "Enter what you spent and an amount greater than zero.";
       return;
     }
-    const storeAmount = toStoreAmount(displayAmount);
+    const storeAmount = toStoreAmountExact(displayAmount);
     if (storeAmount > balance) {
       error.textContent = "This amount is higher than your available balance.";
       return;
@@ -1340,14 +1491,13 @@ function showAddExpenseDialog() {
     dashboardDetails.isDemo = false; // first real expense ends the demo
     dashboardDetails.transactions.unshift({ name, category, amount: -storeAmount, date, time: timestamp });
     dashboardDetails.budgetSpent = deriveBudgetSpent();
-    updateBalance();
-    updateBudgetSummary();
-    renderTransactions();
+    // FIX (12 Dec 2026, live-check failure 3): updating only the balance /
+    // budget text left the monthly chart (and trend lines) one expense
+    // behind — DEC still showed ₹51,238.75 after the budget line moved to
+    // ₹51,488.75. Re-render the whole dashboard in the same pass, which
+    // also re-renders the demo badge (now removed, since isDemo is false).
+    renderDashboardDetails();
     persistDashboardDetails();
-    // FIX (12 Dec 2026, smoke-test failure 2): isDemo was set to false and
-    // saved, but the badge element was never re-rendered, so it stayed on
-    // screen until a reload. Remove it right now, not just on next load.
-    renderDemoBadge();
     dialog.close();
   });
   openDialog("Add expense", form);
@@ -1571,12 +1721,12 @@ const balanceButtons = document.querySelectorAll(".balance-actions button");
 balanceButtons[0].setAttribute("aria-label", `Add 10 ${dashboardDetails.currency} to balance`);
 balanceButtons[1].setAttribute("aria-label", `Subtract 10 ${dashboardDetails.currency} from balance`);
 balanceButtons[0].addEventListener("click", () => {
-  balance = round6(balance + toStoreAmount(10));
+  balance = round6(balance + toStoreAmountExact(10));
   updateBalance();
   persistDashboardDetails();
 });
 balanceButtons[1].addEventListener("click", () => {
-  const step = toStoreAmount(10);
+  const step = toStoreAmountExact(10);
   if (balance < step) {
     openDialog("Balance", "The account balance cannot be reduced below zero.");
     return;
@@ -1736,7 +1886,7 @@ dialog.addEventListener("click", (event) => {
         editError.textContent = "Enter an account name and a valid non-negative balance.";
         return;
       }
-      savedAccounts[index] = { name: updatedName, balance: toStoreAmount(updatedBalance) };
+      savedAccounts[index] = { name: updatedName, balance: toStoreAmountExact(updatedBalance) };
       saveLocalValue("fintech-dashboard-accounts", savedAccounts);
       showAccountsDialog();
     });
@@ -2616,6 +2766,7 @@ loadExchangeRates();
         box.appendChild(btn);
       });
       nav.insertAdjacentElement('afterend', box);
+      try { renderDemoBadge(); } catch (e) {} // sync badge + persona state now the box exists
     } catch (err) { console.warn('Pocket P2-7 demo persona:', err); }
   });
 })();
