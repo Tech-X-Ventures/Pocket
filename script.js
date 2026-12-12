@@ -2533,3 +2533,89 @@ loadExchangeRates();
     } catch (err) { console.warn('Pocket P2-4 welcome banner:', err); }
   });
 })();
+
+/* Pocket P2-7 — Demo persona (12 Dec 2026).
+ * The demo only ever showed Alex. This module adds a "Demo persona"
+ * switcher in the sidebar: Alex (the original demo), Priya (a student
+ * in INR — \u20B932,400 balance, \u20B930,000 monthly budget, small INR
+ * expenses), and Empty (start from zero). Alex and Empty use the app's
+ * own reset; Priya clones the saved dashboard, rewrites it in INR and
+ * saves it through the app's own save, then reloads. The active persona
+ * is remembered in pocketPersona. */
+(function pocketP2DemoPersona() {
+  if (window.__pocketP2DemoPersona) return; window.__pocketP2DemoPersona = true;
+  function inrToStore(inr) {
+    try { var rate = getCurrencyRate('INR'); return round6(inr / rate); } catch (e) { return round6(inr / 92.57); }
+  }
+  function loadPriya() {
+    try {
+      var current = null;
+      try { current = JSON.parse(localStorage.getItem('fintech-dashboard-details') || 'null'); } catch (e) {}
+      if (!current || typeof current !== 'object') current = dashboardDetails;
+      if (!current || typeof current !== 'object') return false;
+      var today = todayIsoDate();
+      var priya = JSON.parse(JSON.stringify(current));
+      priya.name = 'Priya';
+      priya.currency = 'INR';
+      priya.isDemo = true;
+      priya.balance = inrToStore(32400);
+      priya.savings = inrToStore(8000);
+      priya.budgetLimit = inrToStore(30000);
+      priya.budgetSpent = inrToStore(4200);
+      priya.transactions = [
+        { name: 'Swiggy', category: 'Food', amount: inrToStore(-299), date: today, time: '12:30 PM' },
+        { name: 'Metro card', category: 'Transport', amount: inrToStore(-60), date: today, time: '9:05 AM' },
+        { name: 'Bookstore', category: 'Shopping', amount: inrToStore(-499), date: today, time: '6:40 PM' },
+        { name: 'Chai point', category: 'Food', amount: inrToStore(-40), date: today, time: '4:15 PM' },
+        { name: 'Monthly allowance', category: 'Deposit', amount: inrToStore(5000), date: today, time: '8:00 AM' }
+      ];
+      saveLocalValue('fintech-dashboard-details', priya);
+      saveLocalValue('fintech-dashboard-budget', priya.budgetLimit);
+      try { localStorage.setItem('pocketPersona', 'priya'); } catch (e) {}
+      return true;
+    } catch (err) { console.warn('Pocket P2-7 Priya:', err); return false; }
+  }
+  window.PocketPersona = { loadPriya: loadPriya };
+  window.addEventListener('load', function () {
+    try {
+      var nav = document.querySelector('.sidebar-nav');
+      if (!nav || document.querySelector('.pocket-persona')) return;
+      var active = null;
+      try { active = localStorage.getItem('pocketPersona'); } catch (e) {}
+      var box = document.createElement('div');
+      box.className = 'pocket-persona';
+      box.style.cssText = 'margin:16px 12px 0;padding:12px;border:1px solid #e2e8f0;border-radius:12px;background:#f8fafc;';
+      var label = document.createElement('p');
+      label.textContent = 'Demo persona';
+      label.style.cssText = 'margin:0 0 8px;font-size:12px;font-weight:700;color:#475569;text-transform:uppercase;letter-spacing:.04em;';
+      box.appendChild(label);
+      var personas = [
+        ['alex', 'Alex \u2014 demo'],
+        ['priya', 'Priya \u2014 student \u00B7 \u20B9'],
+        ['empty', 'Empty \u2014 start fresh']
+      ];
+      personas.forEach(function (pair) {
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'pocket-persona-btn';
+        btn.dataset.persona = pair[0];
+        btn.textContent = pair[1];
+        btn.setAttribute('aria-pressed', active === pair[0] ? 'true' : 'false');
+        btn.style.cssText = 'display:block;width:100%;text-align:left;margin:0 0 6px;padding:8px 10px;border-radius:8px;border:1px solid #cbd5e1;background:' + (active === pair[0] ? '#e0e7ff' : '#fff') + ';cursor:pointer;font-size:13px;';
+        btn.addEventListener('click', function () {
+          try { localStorage.setItem('pocketPersona', pair[0]); } catch (e) {}
+          if (pair[0] === 'priya') {
+            if (loadPriya()) location.reload();
+            else if (typeof window.PocketToast === 'function') window.PocketToast('Could not load the Priya demo.');
+          } else if (pair[0] === 'empty') {
+            try { window.PocketReset(true); } catch (e) { location.reload(); }
+          } else {
+            try { window.PocketReset(false); } catch (e) { location.reload(); }
+          }
+        });
+        box.appendChild(btn);
+      });
+      nav.insertAdjacentElement('afterend', box);
+    } catch (err) { console.warn('Pocket P2-7 demo persona:', err); }
+  });
+})();
