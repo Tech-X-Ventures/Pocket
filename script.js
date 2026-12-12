@@ -4,6 +4,11 @@
 // * dashboardDetails.currency is only the DISPLAY currency (default INR).
 //   Display = USD amount x getCurrencyRate(currency); input in display
 //   currency is converted back with toStoreAmount(display) = display / rate.
+// * FIX (12 Dec 2026, smoke-test failure 1): stored USD amounts keep SIX
+//   decimals (round6), not two. Rounding to 2dp in USD at every step lost
+//   money on the round-trip: ₹500 / 92.57 = $5.40, and $5.40 x 92.57 =
+//   ₹499.90. Display values are still rounded to 2dp (fromStoreAmount /
+//   Intl currency formatting), so ₹500 entered stays ₹500.00 after reload.
 // * budgetSpent, monthly spending and trend lines are DERIVED from
 //   transactions on every render — they are never trusted from storage.
 // * dashboardDetails.period is stored as "YYYY-MM" and is re-derived from
@@ -21,6 +26,8 @@ let dataNotice = document.querySelector(".data-notice");
 
 // Keep every stored amount at two decimals (avoids values like 807.3600000000001).
 const round2 = (value) => Math.round((value + Number.EPSILON) * 100) / 100;
+// Six decimals for USD store amounts only (see header). Display stays 2dp.
+const round6 = (value) => Math.round((value + Number.EPSILON) * 1000000) / 1000000;
 const scrollBehavior = () => (
   window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"
 );
@@ -145,8 +152,8 @@ const transactionPeriodKey = (tx) => (tx.date ? String(tx.date).slice(0, 7) : pe
 // Display amount -> USD store amount. Rate is "currency units per 1 USD".
 const toStoreAmount = (displayAmount, currency = dashboardDetails.currency) => {
   const rate = currency === dashboardDetails.currency ? getCurrencyRate(currency) : (currency === "USD" ? 1 : (liveRates[currency] || (dashboardDetails.rates.find((r) => r.currency === currency) || {}).value || null));
-  if (rate === null || rate <= 0) return round2(displayAmount); // no rate: assume USD store
-  return round2(displayAmount / rate);
+  if (rate === null || rate <= 0) return round6(displayAmount); // no rate: assume USD store
+  return round6(displayAmount / rate);
 };
 const fromStoreAmount = (storeAmount) => {
   const rate = getCurrencyRate(dashboardDetails.currency);
@@ -156,7 +163,7 @@ const fromStoreAmount = (storeAmount) => {
 const EXPENSE_CATEGORIES = ["Food", "Groceries", "Transport", "Shopping", "Travel", "Subscription", "Bills", "Entertainment", "Health", "Other"];
 function deriveBudgetSpent() {
   const key = periodKey(today);
-  return round2(dashboardDetails.transactions
+  return round6(dashboardDetails.transactions
     .filter((tx) => tx.amount < 0 && transactionPeriodKey(tx) === key)
     .reduce((sum, tx) => sum + Math.abs(tx.amount), 0));
 }
@@ -165,7 +172,7 @@ function deriveSpendingMonths() {
   return Array.from({ length: 6 }, (_, i) => {
     const d = new Date(today.getFullYear(), today.getMonth() - 5 + i, 1);
     const key = periodKey(d);
-    const amount = round2(dashboardDetails.transactions
+    const amount = round6(dashboardDetails.transactions
       .filter((tx) => tx.amount < 0 && transactionPeriodKey(tx) === key)
       .reduce((sum, tx) => sum + Math.abs(tx.amount), 0));
     return { label: monthShort.format(d).toUpperCase(), amount };
@@ -183,7 +190,7 @@ function deriveTrends() {
   });
   const categories = Object.entries(totals).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([c]) => c);
   while (categories.length < 2) categories.push(categories.length ? "Other" : "Travel");
-  const series = categories.map((cat) => keys.map((key) => round2(dashboardDetails.transactions
+  const series = categories.map((cat) => keys.map((key) => round6(dashboardDetails.transactions
     .filter((tx) => tx.amount < 0 && tx.category === cat && transactionPeriodKey(tx) === key)
     .reduce((sum, tx) => sum + Math.abs(tx.amount), 0))));
   return { categories: categories.slice(0, 2), series: series.slice(0, 2) };
@@ -341,7 +348,7 @@ dashboardDetails.transactions.forEach((tx) => { if (!tx.date) tx.date = todayIso
 // P0-3: stored budgetSpent / spendingMonths / trendSeries are legacy fallbacks
 // only; the rendered values are always derived from transactions.
 dashboardDetails.budgetSpent = deriveBudgetSpent();
-balance = round2(dashboardDetails.balance);
+balance = round6(dashboardDetails.balance);
 budgetLimit = dashboardDetails.budgetLimit;
 
 const dialog = document.createElement("dialog");
@@ -1159,7 +1166,7 @@ function makeAmountDialog(action) {
       return;
     }
 
-    balance = round2(balance + (action === "add" ? storeAmount : -storeAmount));
+    balance = round6(balance + (action === "add" ? storeAmount : -storeAmount));
     updateBalance();
     addTransaction(action === "add" ? "Money added" : "Transfer", storeAmount, action);
     dialog.close();
@@ -1260,7 +1267,7 @@ function showAddExpenseDialog() {
     const timestamp = date === todayIsoDate()
       ? new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" }).format(new Date())
       : "12:00 PM";
-    balance = round2(balance - storeAmount);
+    balance = round6(balance - storeAmount);
     dashboardDetails.isDemo = false; // first real expense ends the demo
     dashboardDetails.transactions.unshift({ name, category, amount: -storeAmount, date, time: timestamp });
     dashboardDetails.budgetSpent = deriveBudgetSpent();
@@ -1268,6 +1275,10 @@ function showAddExpenseDialog() {
     updateBudgetSummary();
     renderTransactions();
     persistDashboardDetails();
+    // FIX (12 Dec 2026, smoke-test failure 2): isDemo was set to false and
+    // saved, but the badge element was never re-rendered, so it stayed on
+    // screen until a reload. Remove it right now, not just on next load.
+    renderDemoBadge();
     dialog.close();
   });
   openDialog("Add expense", form);
@@ -1344,6 +1355,21 @@ function showSettings() {
   const reset = makeButton("Reset Pocket data", "reset-pocket");
   container.append(description, toggle, resetNote, reset);
   openDialog("Settings", container);
+}
+
+// FIX (12 Dec 2026, smoke-test failure 3): Reset used window.confirm()
+// after closing the Settings dialog. That native confirm never appeared
+// in the smoke-test browser (suppressed / auto-dismissed), so it returned
+// false and nothing was ever cleared. Use an in-app confirm step instead,
+// so Reset works in every browser, including ones that block window.confirm().
+function showResetConfirmDialog() {
+  const container = document.createElement("div");
+  const warning = document.createElement("p");
+  warning.textContent = "Reset Pocket? This clears the demo data and your saved data in this browser, then starts fresh.";
+  const confirmButton = makeButton("Yes, reset everything", "confirm-reset");
+  const cancelButton = makeButton("Cancel", "close");
+  container.append(warning, confirmButton, cancelButton);
+  openDialog("Reset Pocket", container);
 }
 
 function showMoreActions() {
@@ -1476,7 +1502,7 @@ const balanceButtons = document.querySelectorAll(".balance-actions button");
 balanceButtons[0].setAttribute("aria-label", `Add 10 ${dashboardDetails.currency} to balance`);
 balanceButtons[1].setAttribute("aria-label", `Subtract 10 ${dashboardDetails.currency} from balance`);
 balanceButtons[0].addEventListener("click", () => {
-  balance = round2(balance + toStoreAmount(10));
+  balance = round6(balance + toStoreAmount(10));
   updateBalance();
   persistDashboardDetails();
 });
@@ -1486,7 +1512,7 @@ balanceButtons[1].addEventListener("click", () => {
     openDialog("Balance", "The account balance cannot be reduced below zero.");
     return;
   }
-  balance = round2(balance - step);
+  balance = round6(balance - step);
   updateBalance();
   persistDashboardDetails();
 });
@@ -1510,9 +1536,7 @@ addExpenseButton.addEventListener("click", showAddExpenseDialog);
 // Reset button, if index.html has one with id="reset-pocket-btn".
 const resetButton = document.querySelector("#reset-pocket-btn");
 if (resetButton) {
-  resetButton.addEventListener("click", () => {
-    if (window.confirm("Reset Pocket? This clears the demo data and your saved data in this browser.")) resetPocketData(true);
-  });
+  resetButton.addEventListener("click", showResetConfirmDialog);
 }
 
 const quickButtons = document.querySelectorAll(".quick-btn");
@@ -1588,8 +1612,10 @@ dialog.addEventListener("click", (event) => {
     updateBalance();
     button.textContent = balancesHidden ? "Show balances" : "Hide balances";
   } else if (button.dataset.dialogAction === "reset-pocket") {
+    showResetConfirmDialog();
+  } else if (button.dataset.dialogAction === "confirm-reset") {
     dialog.close();
-    if (window.confirm("Reset Pocket? This clears the demo data and your saved data in this browser.")) resetPocketData(true);
+    resetPocketData(true);
   } else if (button.dataset.dialogAction === "close") {
     dialog.close();
   } else if (button.dataset.dialogAction === "transactions") {
