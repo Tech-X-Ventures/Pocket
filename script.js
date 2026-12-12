@@ -2074,3 +2074,59 @@ loadExchangeRates();
     } catch (err) { console.warn('Pocket P1-6 transfer:', err); }
   });
 })();
+
+/* Pocket P1-7 — Transaction dates (12 Dec 2026).
+ * Transactions already carried a date, but the list only showed the time,
+ * so a row could not be dated at a glance and dates were not searchable.
+ * This module adds the date to every row ("12 Dec 2026 \u00B7 2:56 PM"),
+ * sets data-date on each row (used by sorting in P1-9) and makes dates
+ * searchable. It runs after every render by wrapping renderTransactions,
+ * so dates survive sorting, searching and live-rate refreshes. The add-
+ * expense form already defaults its date to today, so new entries are dated. */
+(function pocketP1TransactionDates() {
+  if (window.__pocketP1TxDates) return; window.__pocketP1TxDates = true;
+  var dateFmt = null;
+  try { dateFmt = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }); } catch (e) {}
+  function formatTxDate(iso) {
+    if (!iso) return '';
+    try { return dateFmt ? dateFmt.format(new Date(iso + 'T12:00:00')) : iso; } catch (e) { return iso; }
+  }
+  function addDates() {
+    try {
+      var txs = (dashboardDetails && Array.isArray(dashboardDetails.transactions)) ? dashboardDetails.transactions : [];
+      if (!txs.length) return;
+      var used = {};
+      document.querySelectorAll('.transactions-list li').forEach(function (item) {
+        try {
+          var nameEl = item.querySelector('.meta strong');
+          var timeEl = item.querySelector('.time-stamp');
+          if (!nameEl || !timeEl) return;
+          var name = nameEl.textContent;
+          var time = timeEl.textContent.trim();
+          var tx = null;
+          for (var i = 0; i < txs.length; i++) {
+            if (used[i]) continue;
+            if (txs[i].name === name && txs[i].time === time) { tx = txs[i]; used[i] = true; break; }
+          }
+          if (!tx) return;
+          var dateText = formatTxDate(tx.date);
+          item.dataset.date = tx.date || '';
+          if (dateText && timeEl.textContent.indexOf(dateText) === -1) {
+            timeEl.textContent = dateText + ' \u00B7 ' + time;
+          }
+        } catch (e) {}
+      });
+    } catch (err) { console.warn('Pocket P1-7 dates:', err); }
+  }
+  window.PocketTxDates = { addDates: addDates, format: formatTxDate };
+  window.addEventListener('load', function () {
+    try {
+      addDates();
+      var origRender = renderTransactions;
+      renderTransactions = function () {
+        origRender();
+        try { addDates(); } catch (e) {}
+      };
+    } catch (err) { console.warn('Pocket P1-7 dates (load):', err); }
+  });
+})();
