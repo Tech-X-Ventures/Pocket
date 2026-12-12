@@ -35,6 +35,21 @@ const scrollBehavior = () => (
 let balance = 0; // set from dashboardDetails below
 let sortMode = "default";
 
+/* Pocket P1-1 fix (12 Dec 2026): the new onboarding flow replaces the old
+ * welcome dialog, so do not show both on a first visit. Runs before the
+ * welcome check at the end of this file: while onboarding is incomplete,
+ * mark the old welcome as complete. Harmless if it runs later — the flag
+ * simply stops the old dialog on the next load. */
+(function pocketP1OnboardingWelcomeFix() {
+  try {
+    var done = null;
+    try { done = JSON.parse(localStorage.getItem('pocketOnboardingV2') || 'null'); } catch (e) {}
+    if (!done || !done.completed) {
+      try { localStorage.setItem('fintech-dashboard-welcome-complete', 'true'); } catch (e) {}
+    }
+  } catch (err) { console.warn('Pocket P1-1 fix:', err); }
+})();
+
 /* Pocket P1-1 — Onboarding rewrite (12 Dec 2026).
  * Replaces the old single welcome dialog with a short 3-step first-run flow:
  * 1) your name + display currency, 2) monthly budget, 3) demo data or empty start.
