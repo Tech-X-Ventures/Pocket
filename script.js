@@ -2130,3 +2130,131 @@ loadExchangeRates();
     } catch (err) { console.warn('Pocket P1-7 dates (load):', err); }
   });
 })();
+
+/* Pocket P1-8 — Full JSON backup / import (12 Dec 2026).
+ * Pocket data lived only in localStorage. This module adds a visible
+ * "Backup JSON" button (next to the sort button) that downloads every
+ * Pocket localStorage key — dashboard, budget, accounts, profile photo,
+ * per-field mirror, onboarding and rates — as one pocket-backup-*.json
+ * file, and an "Import JSON" button that validates a backup (app must be
+ * Pocket, keys must be strings) and restores it after an in-app confirm,
+ * then reloads. Invalid files are rejected with an error, never applied. */
+(function pocketP1JsonBackup() {
+  if (window.__pocketP1JsonBackup) return; window.__pocketP1JsonBackup = true;
+  function collectKeys() {
+    var keys = {};
+    try {
+      for (var i = 0; i < localStorage.length; i++) {
+        var key = localStorage.key(i);
+        if (!key) continue;
+        if (key.indexOf('fintech-dashboard-') === 0 || key.indexOf('pocket') === 0) keys[key] = localStorage.getItem(key);
+      }
+    } catch (e) {}
+    return keys;
+  }
+  function download(filename, text) {
+    var blob = new Blob([text], { type: 'application/json' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click();
+    setTimeout(function () { URL.revokeObjectURL(url); if (a.parentNode) a.parentNode.removeChild(a); }, 500);
+  }
+  function exportBackup() {
+    var keys = collectKeys();
+    var payload = { app: 'Pocket', version: 1, exportedAt: new Date().toISOString(), keyCount: Object.keys(keys).length, keys: keys };
+    var today = new Date().toISOString().slice(0, 10);
+    download('pocket-backup-' + today + '.json', JSON.stringify(payload, null, 2));
+    if (typeof window.PocketToast === 'function') window.PocketToast('Backup downloaded: ' + payload.keyCount + ' keys');
+    return payload;
+  }
+  function validateBackup(data) {
+    if (!data || typeof data !== 'object') return 'That file is not a Pocket backup.';
+    if (data.app !== 'Pocket') return 'That file is not a Pocket backup (app is not Pocket).';
+    if (!data.keys || typeof data.keys !== 'object') return 'That backup has no data to restore.';
+    var names = Object.keys(data.keys);
+    if (!names.length) return 'That backup is empty.';
+    for (var i = 0; i < names.length; i++) {
+      if (typeof data.keys[names[i]] !== 'string') return 'That backup is damaged (key ' + names[i] + ' is not text).';
+    }
+    return null;
+  }
+  function importBackupData(data) {
+    var error = validateBackup(data);
+    if (error) return { ok: false, error: error };
+    try {
+      Object.keys(data.keys).forEach(function (key) { localStorage.setItem(key, data.keys[key]); });
+    } catch (e) { return { ok: false, error: 'Could not write the backup into this browser: ' + e.message }; }
+    return { ok: true, keyCount: Object.keys(data.keys).length, exportedAt: data.exportedAt || '' };
+  }
+  window.PocketBackup = { exportBackup: exportBackup, importBackupData: importBackupData, validateBackup: validateBackup, collectKeys: collectKeys };
+  window.addEventListener('load', function () {
+    try {
+      var sortBtn = document.querySelector('.sort-btn');
+      if (!sortBtn || !sortBtn.parentNode) return;
+      var container = sortBtn.parentNode;
+      if (container.querySelector('.pocket-backup-btn')) return;
+      var backupBtn = document.createElement('button');
+      backupBtn.type = 'button';
+      backupBtn.className = 'sort-btn pocket-backup-btn';
+      backupBtn.textContent = 'Backup JSON';
+      backupBtn.setAttribute('aria-label', 'Download a full JSON backup of Pocket');
+      backupBtn.addEventListener('click', function () { try { exportBackup(); } catch (e) {} });
+      container.appendChild(backupBtn);
+      var fileInput = document.createElement('input');
+      fileInput.type = 'file';
+      fileInput.accept = 'application/json,.json';
+      fileInput.className = 'pocket-import-input';
+      fileInput.style.display = 'none';
+      fileInput.setAttribute('aria-label', 'Choose a Pocket backup file to import');
+      container.appendChild(fileInput);
+      var importBtn = document.createElement('button');
+      importBtn.type = 'button';
+      importBtn.className = 'sort-btn pocket-import-btn';
+      importBtn.textContent = 'Import JSON';
+      importBtn.setAttribute('aria-label', 'Import a Pocket JSON backup');
+      importBtn.addEventListener('click', function () { fileInput.click(); });
+      container.appendChild(importBtn);
+      fileInput.addEventListener('change', function () {
+        var file = fileInput.files && fileInput.files[0];
+        if (!file) return;
+        var reader = new FileReader();
+        reader.onload = function () {
+          var data = null, parseError = null;
+          try { data = JSON.parse(String(reader.result)); } catch (e) { parseError = 'That file is not valid JSON.'; }
+          var error = parseError || validateBackup(data);
+          var content = document.createElement('div');
+          if (error) {
+            content.innerHTML = '<p class="dialog-error" style="color:#b91c1c;">' + error + '</p><p>Choose a pocket-backup-*.json file exported from Pocket.</p>';
+            openDialog('Import backup', content);
+            return;
+          }
+          var count = Object.keys(data.keys).length;
+          content.innerHTML = '<p>This backup has <strong>' + count + ' keys</strong>' + (data.exportedAt ? ' exported on <strong>' + data.exportedAt.slice(0, 10) + '</strong>' : '') + '.</p><p>Restoring it replaces all Pocket data in this browser. Keep your current data? Export a backup first if you have not already.</p>';
+          var actions = document.createElement('div');
+          actions.className = 'dialog-actions';
+          var cancelBtn = document.createElement('button');
+          cancelBtn.type = 'button'; cancelBtn.className = 'secondary-btn'; cancelBtn.textContent = 'Cancel';
+          cancelBtn.addEventListener('click', function () { closeDialog(); });
+          var restoreBtn = document.createElement('button');
+          restoreBtn.type = 'button'; restoreBtn.className = 'primary-btn'; restoreBtn.textContent = 'Restore backup';
+          restoreBtn.addEventListener('click', function () {
+            var result = importBackupData(data);
+            if (!result.ok) {
+              if (typeof window.PocketToast === 'function') window.PocketToast(result.error);
+              closeDialog();
+              return;
+            }
+            closeDialog();
+            location.reload();
+          });
+          actions.appendChild(cancelBtn); actions.appendChild(restoreBtn);
+          content.appendChild(actions);
+          openDialog('Import backup', content);
+        };
+        reader.readAsText(file);
+        fileInput.value = '';
+      });
+    } catch (err) { console.warn('Pocket P1-8 JSON backup:', err); }
+  });
+})();
