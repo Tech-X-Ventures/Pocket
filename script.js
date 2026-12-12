@@ -2380,3 +2380,45 @@ loadExchangeRates();
     } catch (err) { console.warn('Pocket P2-2 CSV export (load):', err); }
   });
 })();
+
+/* Pocket P2-2 fix (12 Dec 2026): the first P2-2 version called a
+ * downloadCsv() helper that does not exist in this file — the hidden
+ * export builds its CSV inline. This fix replaces the Export CSV button
+ * with a clone (dropping the broken listener) and wires a correct CSV
+ * download built the same way as the hidden export: quoted cells, a
+ * formula guard for strings, a UTF-8 BOM, and the amount as a number so
+ * negative amounts are not mangled by the guard. It also replaces
+ * window.PocketCsvExport with the corrected function. */
+(function pocketP2CsvExportFix() {
+  if (window.__pocketP2CsvExportFix) return; window.__pocketP2CsvExportFix = true;
+  function csvCell(field) {
+    var text = String(field);
+    var guarded = typeof field === 'string' && /^[=+\-@\t\r]/.test(text) ? "'" + text : text;
+    return '"' + guarded.replace(/"/g, '""') + '"';
+  }
+  function exportCsvFixed() {
+    try {
+      var txs = (dashboardDetails && Array.isArray(dashboardDetails.transactions)) ? dashboardDetails.transactions : [];
+      var header = ['Merchant', 'Category', 'Amount (USD)', 'Date', 'Time'];
+      var rows = txs.map(function (tx) { return [tx.name || '', tx.category || '', tx.amount, tx.date || '', tx.time || '']; });
+      var csv = [header].concat(rows).map(function (row) { return row.map(csvCell).join(','); }).join('\r\n');
+      var url = URL.createObjectURL(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' }));
+      var a = document.createElement('a');
+      a.href = url; a.download = 'transactions.csv';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+      if (typeof window.PocketToast === 'function') window.PocketToast('CSV downloaded: ' + rows.length + ' transaction' + (rows.length === 1 ? '' : 's'));
+      return rows.length;
+    } catch (err) { console.warn('Pocket P2-2 CSV export (fixed):', err); return 0; }
+  }
+  window.PocketCsvExport = exportCsvFixed;
+  window.addEventListener('load', function () {
+    try {
+      var btn = document.querySelector('.pocket-csv-btn');
+      if (!btn || !btn.parentNode) return;
+      var clone = btn.cloneNode(true);
+      btn.parentNode.replaceChild(clone, btn);
+      clone.addEventListener('click', function () { exportCsvFixed(); });
+    } catch (err) { console.warn('Pocket P2-2 CSV fix (load):', err); }
+  });
+})();
