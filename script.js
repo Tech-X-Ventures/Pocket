@@ -29,7 +29,7 @@ const defaultDashboardDetails = {
   name: "Alex",
   subtitle: "Here's an overview of your finances",
   period: new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric" }).format(today),
-  currency: "USD",
+  currency: "INR",
   manualRates: false,
   balance: 1220.16,
   savings: 12600,
@@ -298,6 +298,8 @@ function getCurrencyRate(currency) {
   return rate && rate.value > 0 ? rate.value : null;
 }
 
+const toDisplayAmount = (baseAmount) => round2(Number(baseAmount || 0) * (getCurrencyRate(dashboardDetails.currency) ?? 1));
+const toBaseAmount = (displayAmount) => round2(Number(displayAmount || 0) / (getCurrencyRate(dashboardDetails.currency) ?? 1));
 function formatDashboardCurrency(value) {
   const rate = getCurrencyRate(dashboardDetails.currency);
   return rate === null ? `Rate unavailable (${dashboardDetails.currency})` : formatCurrency(value * rate);
@@ -615,7 +617,7 @@ function showBudgetDialog() {
   description.textContent = "Set a monthly budget. It is saved only in this browser and does not affect a real account.";
   const label = document.createElement("label");
   label.htmlFor = "monthly-budget";
-  label.textContent = "Monthly budget (USD)";
+  label.textContent = "Monthly budget (" + dashboardDetails.currency + ")";
   const input = document.createElement("input");
   input.id = "monthly-budget";
   input.name = "budget";
@@ -623,7 +625,7 @@ function showBudgetDialog() {
   input.min = "0.01";
   input.step = "0.01";
   input.required = true;
-  input.value = String(budgetLimit);
+  input.value = String(toDisplayAmount(dashboardDetails.budgetLimit));
   const error = document.createElement("p");
   error.className = "dialog-error";
   error.setAttribute("aria-live", "polite");
@@ -639,8 +641,8 @@ function showBudgetDialog() {
       error.textContent = "Enter a budget greater than zero.";
       return;
     }
-    budgetLimit = value;
-    dashboardDetails.budgetLimit = value;
+    budgetLimit = toBaseAmount(value);
+    dashboardDetails.budgetLimit = toBaseAmount(value);
     updateBudgetSummary();
     persistDashboardDetails();
     dialog.close();
@@ -1001,12 +1003,12 @@ function makeAmountDialog(action) {
 
   const message = document.createElement("p");
   message.textContent = action === "add"
-    ? "Choose an amount in USD to add to your account balance."
-    : "Choose an amount in USD to transfer from your account balance.";
+    ? "Choose an amount in " + dashboardDetails.currency + " to add to your account balance."
+    : "Choose an amount in " + dashboardDetails.currency + " to transfer from your account balance.";
 
   const label = document.createElement("label");
   label.htmlFor = "transaction-amount";
-  label.textContent = "Amount (USD)";
+  label.textContent = "Amount (" + dashboardDetails.currency + ")";
 
   const input = document.createElement("input");
   input.id = "transaction-amount";
@@ -1029,7 +1031,7 @@ function makeAmountDialog(action) {
   form.append(message, label, input, error, submit);
   form.addEventListener("submit", (event) => {
     event.preventDefault();
-    const amount = Number(input.value);
+    const amount = toBaseAmount(Number(input.value));
     if (!Number.isFinite(amount) || amount <= 0) {
       error.textContent = "Enter an amount greater than zero.";
       return;
