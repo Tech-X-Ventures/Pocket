@@ -1753,3 +1753,72 @@ select:focus-visible,
     grid-template-columns: 1fr;
   }
 }
+
+/* Pocket P2-1 — Mobile overflow (12 Dec 2026).
+ * A responsive breakpoint already stacked the shell, sidebar and hero on
+ * narrow screens. What remained: the page itself could still scroll
+ * sideways (no overflow guard), wide rows and dialogs could spill past
+ * 360px screens, and the new Backup / Import / Sort controls added in
+ * P1-8 and P1-9 had no wrapping. These rules close those gaps: a global
+ * horizontal-overflow guard, min-width: 0 on every panel so grid children
+ * can shrink, scrollable transaction rows, a viewport-capped dialog, and
+ * a 640px breakpoint that trims page padding and wraps the header rows. */
+html,
+body {
+  overflow-x: hidden;
+}
+
+.dashboard-shell,
+.dashboard,
+.hero-card,
+.transactions-panel,
+.spending-card,
+.rate-card,
+.trend-panel,
+.dashboard-details {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.transactions-list {
+  overflow-x: auto;
+}
+
+.transactions-list li {
+  min-width: 0;
+}
+
+img,
+svg,
+canvas {
+  max-width: 100%;
+}
+
+.action-dialog {
+  max-width: calc(100vw - 32px);
+}
+
+@media (max-width: 640px) {
+  body {
+    padding: 16px 12px;
+  }
+
+  .dashboard-shell {
+    border-radius: 24px;
+    min-height: 0;
+  }
+
+  .balance-row,
+  .topbar,
+  .transactions-head,
+  .dialog-actions {
+    flex-wrap: wrap;
+  }
+
+  .sort-btn,
+  .pocket-backup-btn,
+  .pocket-import-btn,
+  .pocket-sort-select {
+    white-space: normal;
+  }
+}
