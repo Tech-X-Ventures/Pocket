@@ -1792,3 +1792,44 @@ if (!readLocalValue("fintech-dashboard-welcome-complete", false, (value) => (
 }
 
 loadExchangeRates();
+
+/* Pocket P1-2 — INR tracked rates (12 Dec 2026).
+ * The app already fetches live rates and falls back to a saved INR rate. This
+ * module TRACKS the INR rate over time: every day it records the rate in use
+ * (live, saved or manual) in pocketInrRateHistory (max 30 days) and shows a
+ * tracked-rate line under the converter card, with the 7-day move. Runs on
+ * window load so the main script has finished rendering the rates card. */
+(function pocketP1InrRates() {
+  if (window.__pocketP1InrRates) return; window.__pocketP1InrRates = true;
+  window.addEventListener('load', function () {
+    try {
+      var KEY = 'pocketInrRateHistory';
+      var today = new Date().toISOString().slice(0, 10);
+      var rate = null, source = 'saved';
+      try { rate = getCurrencyRate('INR'); } catch (e) {}
+      if (typeof rate !== 'number' || !isFinite(rate) || rate <= 0) return;
+      try { if (liveRates && liveRates.INR) source = 'live'; } catch (e) {}
+      try { if (dashboardDetails && dashboardDetails.manualRates) source = 'manual'; } catch (e) {}
+      var history = [];
+      try { history = JSON.parse(localStorage.getItem(KEY) || '[]'); } catch (e) { history = []; }
+      if (!Array.isArray(history)) history = [];
+      if (!history.length || history[history.length - 1].date !== today) {
+        history.push({ date: today, rate: Math.round(rate * 10000) / 10000, source: source });
+      } else { history[history.length - 1].rate = Math.round(rate * 10000) / 10000; history[history.length - 1].source = source; }
+      history = history.slice(-30);
+      try { localStorage.setItem(KEY, JSON.stringify(history)); } catch (e) {}
+      window.PocketInrRates = { rate: rate, source: source, history: history };
+      var card = document.querySelector('.rate-card');
+      if (!card || document.querySelector('.pocket-inr-tracked')) return;
+      var old = history.length >= 8 ? history[history.length - 8].rate : (history[0] ? history[0].rate : rate);
+      var move = old ? ((rate - old) / old * 100) : 0;
+      var moveText = (move >= 0 ? '+' : '') + (Math.round(move * 100) / 100) + '%';
+      var line = document.createElement('p');
+      line.className = 'pocket-inr-tracked';
+      line.style.cssText = 'margin:8px 0 0;font-size:12px;color:#475569;';
+      line.textContent = 'INR tracked: 1 USD = \u20B9' + rate.toFixed(2) + ' (' + source + ', ' + today + ') \u00B7 7-day move ' + moveText + ' \u00B7 ' + history.length + ' day' + (history.length === 1 ? '' : 's') + ' tracked';
+      var anchor = card.querySelector('.converter-heading') || card;
+      anchor.insertAdjacentElement('afterend', line);
+    } catch (err) { console.warn('Pocket P1-2 INR rates:', err); }
+  });
+})();
