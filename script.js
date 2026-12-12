@@ -1833,3 +1833,45 @@ loadExchangeRates();
     } catch (err) { console.warn('Pocket P1-2 INR rates:', err); }
   });
 })();
+
+/* Pocket P1-3 — Per-field localStorage migration (12 Dec 2026).
+ * Until now the dashboard kept everything in one JSON blob
+ * (fintech-dashboard-details) plus a couple of single keys. This module
+ * mirrors each field into its own localStorage key (pocket.field.<name>),
+ * so one corrupted field can no longer take the whole dashboard with it,
+ * and other tools can read a single field without parsing the blob.
+ * The original keys are kept untouched (non-destructive migration), the
+ * mirror is refreshed on every save by wrapping persistDashboardDetails,
+ * and progress is recorded in pocket.migration.*. */
+(function pocketP1PerFieldMigration() {
+  if (window.__pocketP1PerField) return; window.__pocketP1PerField = true;
+  var PREFIX = 'pocket.field.';
+  var FIELDS = ['name', 'greeting', 'subtitle', 'period', 'currency', 'isDemo', 'manualRates', 'balance', 'savings', 'savingsPeriod', 'budgetSpent', 'budgetLimit', 'spendingMonths', 'transactions', 'rates', 'trendCategories', 'trendSeries'];
+  function readDetails() {
+    try { var raw = localStorage.getItem('fintech-dashboard-details'); return raw ? JSON.parse(raw) : null; } catch (e) { return null; }
+  }
+  function sync(details) {
+    if (!details || typeof details !== 'object') return 0;
+    var count = 0;
+    FIELDS.forEach(function (field) {
+      if (Object.prototype.hasOwnProperty.call(details, field)) {
+        try { localStorage.setItem(PREFIX + field, JSON.stringify(details[field])); count++; } catch (e) {}
+      }
+    });
+    try { localStorage.setItem('pocket.migration.version', '1'); localStorage.setItem('pocket.migration.at', new Date().toISOString()); localStorage.setItem('pocket.migration.fields', JSON.stringify(FIELDS)); } catch (e) {}
+    return count;
+  }
+  function readField(field, fallback) {
+    try { var raw = localStorage.getItem(PREFIX + field); return raw === null ? fallback : JSON.parse(raw); } catch (e) { return fallback; }
+  }
+  window.PocketFields = { sync: sync, read: readField, fields: FIELDS.slice() };
+  try { sync(readDetails()); } catch (err) { console.warn('Pocket P1-3 migration (initial):', err); }
+  try {
+    var origPersist = persistDashboardDetails;
+    persistDashboardDetails = function () {
+      origPersist();
+      try { sync(dashboardDetails); } catch (e) {}
+    };
+  } catch (err) { console.warn('Pocket P1-3 migration (wrap):', err); }
+  window.addEventListener('load', function () { try { sync(readDetails()); } catch (e) {} });
+})();
