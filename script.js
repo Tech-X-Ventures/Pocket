@@ -2422,3 +2422,54 @@ loadExchangeRates();
     } catch (err) { console.warn('Pocket P2-2 CSV fix (load):', err); }
   });
 })();
+
+/* Pocket P2-3 — Accessibility (12 Dec 2026).
+ * The app already had focus outlines, labelled search and chart bars with
+ * text alternatives. What was missing: no way to skip past the sidebar,
+ * no landmark for the main content, balance changes were silent for
+ * screen readers, and the onboarding overlay could not be closed with
+ * Escape. This module adds a skip link (visible on focus), marks the
+ * dashboard as the main landmark, announces balance and demo-badge
+ * changes via live regions, labels the transaction list, and makes
+ * Escape close the onboarding overlay. */
+(function pocketP2Accessibility() {
+  if (window.__pocketP2A11y) return; window.__pocketP2A11y = true;
+  var style = document.createElement('style');
+  style.textContent = '.pocket-skip-link{position:fixed;top:-60px;left:16px;z-index:10001;background:#111827;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none;font-size:14px;transition:top .15s ease;}' +
+    '.pocket-skip-link:focus{top:12px;color:#fff;outline:3px solid rgba(13,79,216,.45);outline-offset:2px;}' +
+    '@media (prefers-reduced-motion: reduce){.pocket-skip-link{transition:none;}}';
+  document.head.appendChild(style);
+  var skip = document.createElement('a');
+  skip.className = 'pocket-skip-link';
+  skip.href = '#main-content';
+  skip.textContent = 'Skip to main content';
+  if (document.body.firstChild) document.body.insertBefore(skip, document.body.firstChild);
+  else document.body.appendChild(skip);
+  window.addEventListener('load', function () {
+    try {
+      var main = document.querySelector('.dashboard');
+      if (main) {
+        main.id = 'main-content';
+        main.setAttribute('tabindex', '-1');
+        if (!main.getAttribute('role')) main.setAttribute('role', 'main');
+      }
+      var balanceValue = document.querySelector('.balance-value');
+      if (balanceValue) balanceValue.setAttribute('aria-live', 'polite');
+      var budgetSummary = document.querySelector('.budget-summary');
+      if (budgetSummary) budgetSummary.setAttribute('aria-live', 'polite');
+      var list = document.querySelector('.transactions-list');
+      if (list) list.setAttribute('aria-label', 'Transactions');
+      var badge = document.querySelector('#demo-badge');
+      if (badge) badge.setAttribute('role', 'status');
+      document.addEventListener('keydown', function (ev) {
+        if (ev.key !== 'Escape') return;
+        var overlay = document.querySelector('#pocket-onboarding-v2');
+        if (!overlay) return;
+        try {
+          var skipBtn = overlay.querySelector('#pob-skip');
+          if (skipBtn) skipBtn.click();
+        } catch (e) {}
+      });
+    } catch (err) { console.warn('Pocket P2-3 accessibility:', err); }
+  });
+})();
