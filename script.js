@@ -2342,3 +2342,41 @@ loadExchangeRates();
     } catch (err) { console.warn('Pocket P1-9 sort (load):', err); }
   });
 })();
+
+/* Pocket P2-2 — Visible CSV Export (12 Dec 2026).
+ * CSV export already existed, but only behind the "\u22EF" Spending options
+ * menu, so most people never found it. This module adds a visible
+ * "Export CSV" button next to the sort button. It downloads the same
+ * transactions as CSV (Merchant, Category, Amount in USD with its sign,
+ * Date, Time) using the app's own CSV escaping, including the Date column
+ * the hidden export lacked. */
+(function pocketP2CsvExport() {
+  if (window.__pocketP2CsvExport) return; window.__pocketP2CsvExport = true;
+  function exportCsv() {
+    try {
+      var txs = (dashboardDetails && Array.isArray(dashboardDetails.transactions)) ? dashboardDetails.transactions : [];
+      var rows = txs.map(function (tx) {
+        return [tx.name || '', tx.category || '', (typeof tx.amount === 'number' ? tx.amount.toFixed(2) : ''), tx.date || '', tx.time || ''];
+      });
+      downloadCsv('transactions.csv', ['Merchant', 'Category', 'Amount (USD)', 'Date', 'Time'], rows);
+      if (typeof window.PocketToast === 'function') window.PocketToast('CSV downloaded: ' + rows.length + ' transaction' + (rows.length === 1 ? '' : 's'));
+      return rows.length;
+    } catch (err) { console.warn('Pocket P2-2 CSV export:', err); return 0; }
+  }
+  window.PocketCsvExport = exportCsv;
+  window.addEventListener('load', function () {
+    try {
+      var sortBtn = document.querySelector('.sort-btn');
+      if (!sortBtn || !sortBtn.parentNode) return;
+      var container = sortBtn.parentNode;
+      if (container.querySelector('.pocket-csv-btn')) return;
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'sort-btn pocket-csv-btn';
+      btn.textContent = 'Export CSV';
+      btn.setAttribute('aria-label', 'Download transactions as a CSV file');
+      btn.addEventListener('click', function () { exportCsv(); });
+      container.appendChild(btn);
+    } catch (err) { console.warn('Pocket P2-2 CSV export (load):', err); }
+  });
+})();
