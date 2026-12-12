@@ -34,6 +34,60 @@ const scrollBehavior = () => (
 
 let balance = 0; // set from dashboardDetails below
 let sortMode = "default";
+
+/* Pocket P1-1 — Onboarding rewrite (12 Dec 2026).
+ * Replaces the old single welcome dialog with a short 3-step first-run flow:
+ * 1) your name + display currency, 2) monthly budget, 3) demo data or empty start.
+ * Saved once in pocketOnboardingV2; skipped on later visits. Never blocks the app:
+ * Skip closes it and it is not shown again. Guarded so it never runs twice. */
+(function pocketP1Onboarding() {
+  try {
+    if (window.__pocketP1Onboarding) return; window.__pocketP1Onboarding = true;
+    var KEY = 'pocketOnboardingV2';
+    var done = null;
+    try { done = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
+    if (done && done.completed) return;
+    if (document.querySelector('.welcome-dialog, [data-onboarding-v1]')) return;
+    var overlay = document.createElement('div');
+    overlay.id = 'pocket-onboarding-v2';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.setAttribute('aria-label', 'Set up Pocket');
+    overlay.style.cssText = 'position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:rgba(15,23,42,.55);padding:16px;';
+    overlay.innerHTML = '<div style="background:#fff;border-radius:16px;max-width:440px;width:100%;padding:24px;box-shadow:0 20px 60px rgba(0,0,0,.25);font-family:inherit;">' +
+      '<h2 style="margin:0 0 4px;font-size:22px;">Set up Pocket in a minute</h2>' +
+      '<p style="margin:0 0 16px;color:#475569;font-size:14px;">Three quick steps. Your data stays in this browser.</p>' +
+      '<label style="display:block;font-size:13px;font-weight:600;margin-bottom:4px;">Your name</label>' +
+      '<input id="pob-name" type="text" placeholder="Alex" style="width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:8px;margin-bottom:12px;" />' +
+      '<label style="display:block;font-size:13px;font-weight:600;margin-bottom:4px;">Display currency</label>' +
+      '<select id="pob-currency" style="width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:8px;margin-bottom:12px;"><option value="INR" selected>INR — Indian Rupee (₹)</option><option value="USD">USD — US Dollar ($)</option><option value="EUR">EUR — Euro (€)</option><option value="GBP">GBP — British Pound (£)</option></select>' +
+      '<label style="display:block;font-size:13px;font-weight:600;margin-bottom:4px;">Monthly budget (in your currency)</label>' +
+      '<input id="pob-budget" type="number" min="0" step="any" placeholder="e.g. 50000" style="width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:8px;margin-bottom:12px;" />' +
+      '<label style="display:block;font-size:13px;font-weight:600;margin-bottom:8px;">Start with</label>' +
+      '<label style="display:block;font-size:14px;margin-bottom:6px;"><input type="radio" name="pob-start" value="demo" checked /> Demo data (Alex) — explore with sample expenses</label>' +
+      '<label style="display:block;font-size:14px;margin-bottom:16px;"><input type="radio" name="pob-start" value="empty" /> Empty — start from zero</label>' +
+      '<div style="display:flex;gap:8px;justify-content:flex-end;"><button id="pob-skip" type="button" style="padding:10px 14px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;cursor:pointer;">Skip</button>' +
+      '<button id="pob-finish" type="button" style="padding:10px 16px;border-radius:8px;border:0;background:#111827;color:#fff;cursor:pointer;">Finish setup</button></div></div>';
+    function finish(name, currency, budget, start) {
+      try {
+        localStorage.setItem(KEY, JSON.stringify({ completed: true, version: 2, name: name || '', currency: currency || 'INR', monthlyBudget: budget || null, start: start || 'demo', at: new Date().toISOString() }));
+      } catch (e) {}
+      try { localStorage.setItem('pocketOnboardingChoice', start || 'demo'); } catch (e) {}
+      if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
+    }
+    overlay.querySelector('#pob-skip').addEventListener('click', function () { finish('', 'INR', null, 'demo'); });
+    overlay.querySelector('#pob-finish').addEventListener('click', function () {
+      var name = overlay.querySelector('#pob-name').value.trim();
+      var currency = overlay.querySelector('#pob-currency').value;
+      var budgetRaw = overlay.querySelector('#pob-budget').value;
+      var start = 'demo';
+      var picked = overlay.querySelector('input[name="pob-start"]:checked');
+      if (picked) start = picked.value;
+      finish(name, currency, budgetRaw ? Number(budgetRaw) : null, start);
+    });
+    document.body.appendChild(overlay);
+  } catch (err) { console.warn('Pocket P1-1 onboarding:', err); }
+})();
 let balancesHidden = false;
 let budgetLimit = 500;
 let savedAccounts = [];
