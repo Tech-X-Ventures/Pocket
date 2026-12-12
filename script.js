@@ -2473,3 +2473,63 @@ loadExchangeRates();
     } catch (err) { console.warn('Pocket P2-3 accessibility:', err); }
   });
 })();
+
+/* Pocket P2-4 — Welcome banner (12 Dec 2026).
+ * Returning users got no greeting beyond the static dashboard. This
+ * module shows a dismissible banner under the top bar on return visits:
+ * "Welcome back, Alex" with the current balance and this month's
+ * transaction count, plus an Add expense shortcut. It never appears on a
+ * first visit (while onboarding is incomplete) and, once dismissed, stays
+ * away for 7 days. Escape also dismisses it. */
+(function pocketP2WelcomeBanner() {
+  if (window.__pocketP2WelcomeBanner) return; window.__pocketP2WelcomeBanner = true;
+  var KEY = 'pocketWelcomeBannerDismissed';
+  window.addEventListener('load', function () {
+    try {
+      var onboarding = null;
+      try { onboarding = JSON.parse(localStorage.getItem('pocketOnboardingV2') || 'null'); } catch (e) {}
+      if (!onboarding || !onboarding.completed) return;
+      var dismissed = null;
+      try { dismissed = localStorage.getItem(KEY); } catch (e) {}
+      if (dismissed) {
+        var days = (Date.now() - new Date(dismissed + 'T00:00:00').getTime()) / 86400000;
+        if (days < 7) return;
+      }
+      var topbar = document.querySelector('.topbar');
+      if (!topbar || document.querySelector('.pocket-welcome-banner')) return;
+      var name = (dashboardDetails && dashboardDetails.name) || 'there';
+      var month = periodKey(new Date());
+      var count = 0;
+      try {
+        (dashboardDetails.transactions || []).forEach(function (tx) { if (transactionPeriodKey(tx) === month) count++; });
+      } catch (e) {}
+      var banner = document.createElement('div');
+      banner.className = 'pocket-welcome-banner';
+      banner.setAttribute('role', 'status');
+      banner.style.cssText = 'display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:#eef2ff;border:1px solid #c7d2fe;border-radius:12px;padding:10px 14px;margin:12px 0;font-size:14px;color:#1e293b;';
+      var text = document.createElement('span');
+      text.style.cssText = 'flex:1;min-width:200px;';
+      text.textContent = 'Welcome back, ' + name + ' \u2014 balance ' + formatDashboardCurrency(balance) + ' \u00B7 ' + count + ' transaction' + (count === 1 ? '' : 's') + ' this month.';
+      var addBtn = document.createElement('button');
+      addBtn.type = 'button';
+      addBtn.className = 'primary-btn pocket-welcome-add';
+      addBtn.textContent = 'Add expense';
+      addBtn.addEventListener('click', function () { try { showAddExpenseDialog(); } catch (e) {} });
+      var dismissBtn = document.createElement('button');
+      dismissBtn.type = 'button';
+      dismissBtn.className = 'secondary-btn pocket-welcome-dismiss';
+      dismissBtn.textContent = '\u00D7 Dismiss';
+      dismissBtn.setAttribute('aria-label', 'Dismiss welcome banner');
+      var dismiss = function () {
+        try { localStorage.setItem(KEY, new Date().toISOString().slice(0, 10)); } catch (e) {}
+        if (banner.parentNode) banner.parentNode.removeChild(banner);
+      };
+      dismissBtn.addEventListener('click', dismiss);
+      banner.appendChild(text); banner.appendChild(addBtn); banner.appendChild(dismissBtn);
+      topbar.insertAdjacentElement('afterend', banner);
+      document.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Escape' && document.querySelector('.pocket-welcome-banner')) dismiss();
+      });
+    } catch (err) { console.warn('Pocket P2-4 welcome banner:', err); }
+  });
+})();
