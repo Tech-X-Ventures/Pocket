@@ -2519,6 +2519,7 @@ loadExchangeRates();
       var sortBtn = document.querySelector('.sort-btn');
       if (!sortBtn || !sortBtn.parentNode) return;
       var container = sortBtn.parentNode;
+      container.style.flexWrap = 'wrap';
       if (container.querySelector('.pocket-csv-btn')) return;
       var btn = document.createElement('button');
       btn.type = 'button';
