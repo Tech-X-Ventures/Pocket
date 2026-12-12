@@ -1933,3 +1933,73 @@ loadExchangeRates();
     } catch (err) { console.warn('Pocket P1-4 balance link (load):', err); }
   });
 })();
+
+/* Pocket P1-5 — Dead-end UI (12 Dec 2026).
+ * Some controls did nothing when clicked: the "See all" link had no href
+ * and no handler, and tapping a transaction gave no feedback. This module
+ * wires them: "See all" clears the search, shows every transaction and
+ * focuses the search box; tapping a transaction shows its date and amount
+ * in a small toast. A shared window.PocketToast is provided for later steps. */
+(function pocketP1DeadEnds() {
+  if (window.__pocketP1DeadEnds) return; window.__pocketP1DeadEnds = true;
+  window.PocketToast = function (message) {
+    try {
+      var toast = document.querySelector('.pocket-toast');
+      if (!toast) {
+        toast = document.createElement('div');
+        toast.className = 'pocket-toast';
+        toast.setAttribute('role', 'status');
+        toast.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:10000;background:#111827;color:#fff;padding:10px 16px;border-radius:999px;font-size:14px;box-shadow:0 8px 30px rgba(0,0,0,.3);max-width:90vw;text-align:center;';
+        document.body.appendChild(toast);
+      }
+      toast.textContent = message;
+      toast.style.display = 'block';
+      clearTimeout(toast.__timer);
+      toast.__timer = setTimeout(function () { toast.style.display = 'none'; }, 3500);
+    } catch (e) {}
+  };
+  window.addEventListener('load', function () {
+    try {
+      var seeAll = document.querySelector('.see-all');
+      if (seeAll) {
+        seeAll.setAttribute('role', 'button');
+        seeAll.setAttribute('tabindex', '0');
+        seeAll.setAttribute('aria-label', 'See all transactions');
+        seeAll.style.cursor = 'pointer';
+        var showAll = function () {
+          try {
+            var search = document.querySelector('.transactions-search input, .search-box input');
+            if (search) { search.value = ''; search.dispatchEvent(new Event('input', { bubbles: true })); }
+            var panel = document.querySelector('.transactions-panel');
+            if (panel) panel.scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
+            if (search) search.focus({ preventScroll: true });
+            window.PocketToast('Showing all transactions');
+          } catch (e) {}
+        };
+        seeAll.addEventListener('click', function (ev) { ev.preventDefault(); showAll(); });
+        seeAll.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); showAll(); } });
+      }
+      var list = document.querySelector('.transactions-list');
+      if (list) {
+        list.addEventListener('click', function (ev) {
+          var item = ev.target.closest('li');
+          if (!item) return;
+          try {
+            var name = item.querySelector('.meta strong') ? item.querySelector('.meta strong').textContent : '';
+            var amount = item.querySelector('.amount') ? item.querySelector('.amount').textContent.trim() : '';
+            var date = item.dataset.date || '';
+            window.PocketToast(date ? (name + ' \u00B7 ' + amount + ' \u00B7 ' + date) : (name + ' \u00B7 ' + amount));
+          } catch (e) {}
+        });
+      }
+      document.querySelectorAll('a:not([href])').forEach(function (link) {
+        if (link.classList.contains('see-all')) return;
+        if (link.dataset.pocketWired) return;
+        link.dataset.pocketWired = '1';
+        link.setAttribute('role', 'button');
+        link.setAttribute('tabindex', '0');
+        link.addEventListener('click', function (ev) { ev.preventDefault(); window.PocketToast('This opens in the full Pocket app.'); });
+      });
+    } catch (err) { console.warn('Pocket P1-5 dead ends:', err); }
+  });
+})();
