@@ -1,3 +1,15 @@
+// Pocket P0 fixes (11 Dec 2026) — store model, read this first:
+// * ALL stored amounts (balance, savings, budgetLimit, transaction amounts,
+//   spendingMonths amounts) are in USD. That is the existing store.
+// * dashboardDetails.currency is only the DISPLAY currency (default INR).
+//   Display = USD amount x getCurrencyRate(currency); input in display
+//   currency is converted back with toStoreAmount(display) = display / rate.
+// * budgetSpent, monthly spending and trend lines are DERIVED from
+//   transactions on every render — they are never trusted from storage.
+// * dashboardDetails.period is stored as "YYYY-MM" and is re-derived from
+//   today on every load, so it can never freeze on an old month.
+// * dashboardDetails.isDemo marks the built-in demo data ("Alex").
+//   The first real expense, or a Reset to empty, clears it.
 const balanceValue = document.querySelector(".balance-value");
 const cardAmount = document.querySelector(".card-amount");
 const transactionList = document.querySelector(".transactions-list");
@@ -28,24 +40,28 @@ const defaultDashboardDetails = {
   greeting: today.getHours() < 12 ? "Good morning" : today.getHours() < 18 ? "Good afternoon" : "Good evening",
   name: "Alex",
   subtitle: "Here's an overview of your finances",
-  period: new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric" }).format(today),
+  period: `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}`,
   currency: "INR",
+  isDemo: true,
   manualRates: false,
   balance: 1220.16,
   savings: 12600,
   savingsPeriod: "this month",
-  budgetSpent: 184.5,
+  budgetSpent: 550.79, // derived on render; kept only as a legacy fallback
   budgetLimit: 500,
   spendingMonths: [300, 480, 660, 580, 800, 1000].map((amount, i) => ({ label: recentMonthLabels[i], amount })),
   rates: [
+    // INR first: it is the default display currency, so a rate must exist
+    // before the live feed loads, or every amount would read "Rate unavailable".
+    { currency: "INR", value: 88, change: 0 }, // units per USD (fallback only; live feed overrides)
     { currency: "EUR", value: 0.926, change: 0.12 }, // units per USD (fallback only; live feed overrides)
     { currency: "TRY", value: 44.32, change: 0.12 },
     { currency: "CNY", value: 7.09, change: 0.08 },
   ],
   transactions: [
-    { name: "Spotify Premium", category: "Subscription", amount: -9.99, time: "2:56 PM" },
-    { name: "Nike", category: "Shopping", amount: -128, time: "1:14 PM" },
-    { name: "United Airlines", category: "Travel", amount: -412.8, time: "10:32 AM" },
+    { name: "Spotify Premium", category: "Subscription", amount: -9.99, time: "2:56 PM", date: today.toISOString().slice(0, 10) },
+    { name: "Nike", category: "Shopping", amount: -128, time: "1:14 PM", date: today.toISOString().slice(0, 10) },
+    { name: "United Airlines", category: "Travel", amount: -412.8, time: "10:32 AM", date: today.toISOString().slice(0, 10) },
   ],
   trendCategories: ["Travel", "Eating out"],
   trendSeries: [
@@ -115,6 +131,100 @@ const currencyCountries = {
 let dashboardDetails = structuredClone(defaultDashboardDetails);
 let liveRates = {};
 let rateStatus = "Loading exchange rates…";
+
+// ---- P0 helpers: period, currency conversion, derived totals, demo/reset ----
+const periodKey = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+const periodLabel = (key) => {
+  const match = /^([0-9]{4})-([0-9]{2})$/.exec(key || "");
+  if (!match) return key || "";
+  return new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric" })
+    .format(new Date(Number(match[1]), Number(match[2]) - 1, 1));
+};
+const todayIsoDate = () => today.toISOString().slice(0, 10);
+const transactionPeriodKey = (tx) => (tx.date ? String(tx.date).slice(0, 7) : periodKey(today));
+// Display amount -> USD store amount. Rate is "currency units per 1 USD".
+const toStoreAmount = (displayAmount, currency = dashboardDetails.currency) => {
+  const rate = currency === dashboardDetails.currency ? getCurrencyRate(currency) : (currency === "USD" ? 1 : (liveRates[currency] || (dashboardDetails.rates.find((r) => r.currency === currency) || {}).value || null));
+  if (rate === null || rate <= 0) return round2(displayAmount); // no rate: assume USD store
+  return round2(displayAmount / rate);
+};
+const fromStoreAmount = (storeAmount) => {
+  const rate = getCurrencyRate(dashboardDetails.currency);
+  if (rate === null || rate <= 0) return round2(storeAmount);
+  return round2(storeAmount * rate);
+};
+const EXPENSE_CATEGORIES = ["Food", "Groceries", "Transport", "Shopping", "Travel", "Subscription", "Bills", "Entertainment", "Health", "Other"];
+function deriveBudgetSpent() {
+  const key = periodKey(today);
+  return round2(dashboardDetails.transactions
+    .filter((tx) => tx.amount < 0 && transactionPeriodKey(tx) === key)
+    .reduce((sum, tx) => sum + Math.abs(tx.amount), 0));
+}
+function deriveSpendingMonths() {
+  // One entry per month for the last 6 months, oldest first, from transactions.
+  return Array.from({ length: 6 }, (_, i) => {
+    const d = new Date(today.getFullYear(), today.getMonth() - 5 + i, 1);
+    const key = periodKey(d);
+    const amount = round2(dashboardDetails.transactions
+      .filter((tx) => tx.amount < 0 && transactionPeriodKey(tx) === key)
+      .reduce((sum, tx) => sum + Math.abs(tx.amount), 0));
+    return { label: monthShort.format(d).toUpperCase(), amount };
+  });
+}
+function deriveTrends() {
+  // Top 2 categories by expense in the last 6 months; each series is the
+  // monthly expense for that category, oldest month first.
+  const keys = Array.from({ length: 6 }, (_, i) => periodKey(new Date(today.getFullYear(), today.getMonth() - 5 + i, 1)));
+  const totals = {};
+  dashboardDetails.transactions.forEach((tx) => {
+    if (tx.amount < 0 && keys.includes(transactionPeriodKey(tx))) {
+      totals[tx.category] = (totals[tx.category] || 0) + Math.abs(tx.amount);
+    }
+  });
+  const categories = Object.entries(totals).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([c]) => c);
+  while (categories.length < 2) categories.push(categories.length ? "Other" : "Travel");
+  const series = categories.map((cat) => keys.map((key) => round2(dashboardDetails.transactions
+    .filter((tx) => tx.amount < 0 && tx.category === cat && transactionPeriodKey(tx) === key)
+    .reduce((sum, tx) => sum + Math.abs(tx.amount), 0))));
+  return { categories: categories.slice(0, 2), series: series.slice(0, 2) };
+}
+function renderDemoBadge() {
+  let badge = document.querySelector("#demo-badge");
+  if (!dashboardDetails.isDemo) { if (badge) badge.remove(); return; }
+  if (!badge) {
+    badge = document.createElement("p");
+    badge.id = "demo-badge";
+    badge.className = "demo-badge";
+    badge.textContent = "Demo data — try it, then Reset to start fresh";
+    // index.html should place this statically near the title; the JS fallback
+    // puts it right under the top bar so it is visible without an HTML change.
+    const topbar = document.querySelector(".topbar");
+    if (topbar) topbar.after(badge); else document.body.prepend(badge);
+  }
+}
+function resetPocketData(empty = true) {
+  // Clears every Pocket localStorage key, then reloads.
+  // empty=true: start with no transactions/balance (isDemo=false).
+  // empty=false: reload with the built-in demo data (isDemo=true).
+  ["fintech-dashboard-details", "fintech-dashboard-budget", "fintech-dashboard-accounts", profilePhotoKey, "fintech-dashboard-welcome-complete"].forEach((key) => {
+    try { localStorage.removeItem(key); } catch (e) { /* ignore */ }
+  });
+  if (empty) {
+    const fresh = structuredClone(defaultDashboardDetails);
+    fresh.isDemo = false;
+    fresh.transactions = [];
+    fresh.balance = 0;
+    fresh.savings = 0;
+    fresh.budgetSpent = 0;
+    fresh.budgetLimit = 500;
+    fresh.savingsPeriod = periodLabel(periodKey(today));
+    saveLocalValue("fintech-dashboard-details", fresh);
+  }
+  window.location.reload();
+}
+// Exposed for the Reset button in index.html and for manual testing.
+window.PocketReset = resetPocketData;
+window.PocketAddExpense = () => showAddExpenseDialog();
 
 function getSupportedCurrencies() {
   const currencies = new Set(["USD"]);
@@ -200,15 +310,16 @@ const loadedDetails = readLocalValue(
     && typeof value.savingsPeriod === "string"
     && Number.isFinite(value.budgetSpent)
     && Number.isFinite(value.budgetLimit)
+    && (value.isDemo === undefined || typeof value.isDemo === "boolean")
     && Array.isArray(value.spendingMonths)
     && value.spendingMonths.length === 6
     && value.spendingMonths.every((item) => item && typeof item.label === "string" && Number.isFinite(item.amount))
     && Array.isArray(value.rates)
-    && value.rates.length === 3
+    && value.rates.length >= 3
     && value.rates.every((item) => item && typeof item.currency === "string" && Number.isFinite(item.value) && item.value > 0 && Number.isFinite(item.change))
     && (value.manualRates === undefined || typeof value.manualRates === "boolean")
     && Array.isArray(value.transactions)
-    && value.transactions.every((item) => item && typeof item.name === "string" && typeof item.category === "string" && Number.isFinite(item.amount) && typeof item.time === "string")
+    && value.transactions.every((item) => item && typeof item.name === "string" && typeof item.category === "string" && Number.isFinite(item.amount) && typeof item.time === "string" && (item.date === undefined || typeof item.date === "string"))
     && Array.isArray(value.trendCategories)
     && value.trendCategories.length === 2
     && value.trendCategories.every((item) => typeof item === "string")
@@ -222,6 +333,14 @@ if (loadedDetails) {
   // Older versions saved the budget under its own key; keep it on upgrade.
   dashboardDetails.budgetLimit = legacyBudgetLimit;
 }
+// P0-4: period can never freeze. Whatever was saved ("May 2026" or an old
+// YYYY-MM), it is re-derived from today on every load.
+dashboardDetails.period = periodKey(today);
+if (typeof dashboardDetails.isDemo !== "boolean") dashboardDetails.isDemo = !loadedDetails;
+dashboardDetails.transactions.forEach((tx) => { if (!tx.date) tx.date = todayIsoDate(); });
+// P0-3: stored budgetSpent / spendingMonths / trendSeries are legacy fallbacks
+// only; the rendered values are always derived from transactions.
+dashboardDetails.budgetSpent = deriveBudgetSpent();
 balance = round2(dashboardDetails.balance);
 budgetLimit = dashboardDetails.budgetLimit;
 
@@ -298,8 +417,6 @@ function getCurrencyRate(currency) {
   return rate && rate.value > 0 ? rate.value : null;
 }
 
-const toDisplayAmount = (baseAmount) => round2(Number(baseAmount || 0) * (getCurrencyRate(dashboardDetails.currency) ?? 1));
-const toBaseAmount = (displayAmount) => round2(Number(displayAmount || 0) / (getCurrencyRate(dashboardDetails.currency) ?? 1));
 function formatDashboardCurrency(value) {
   const rate = getCurrencyRate(dashboardDetails.currency);
   return rate === null ? `Rate unavailable (${dashboardDetails.currency})` : formatCurrency(value * rate);
@@ -322,7 +439,7 @@ function populateCurrencySelect(select, selectedCurrency) {
     option.title = countries.length ? countries.join(", ") : "Country/region not listed";
     select.append(option);
   });
-  select.value = currencies.includes(selectedCurrency) ? selectedCurrency : "USD";
+  select.value = currencies.includes(selectedCurrency) ? selectedCurrency : "INR";
 }
 
 function updateCurrencyConverter() {
@@ -458,33 +575,36 @@ function renderDashboardDetails() {
   });
   document.querySelector(".title-block p").textContent = dashboardDetails.subtitle;
 
-  document.querySelector(".date").textContent = `Period · ${dashboardDetails.period}`;
+  renderDemoBadge();
+  document.querySelector(".date").textContent = `Period · ${periodLabel(dashboardDetails.period)}`;
   document.querySelector(".balance-label").textContent = `Total balance · ${dashboardDetails.currency}`;
   document.querySelector(".small-label").textContent = `Balance · ${dashboardDetails.currency}`;
   document.querySelector(".mini-copy strong").textContent = formatDashboardCurrency(dashboardDetails.savings);
   document.querySelector(".mini-meta").textContent = dashboardDetails.savingsPeriod;
 
   const budgetLabel = document.querySelector(".goal-row > span");
-  budgetLabel.textContent = `Budget · ${dashboardDetails.period}`;
+  budgetLabel.textContent = `Budget · ${periodLabel(dashboardDetails.period)}`;
   updateBalance();
   updateBudgetSummary();
 
   document.querySelector(".spending-card .card-header > span").textContent =
     `Monthly spending · ${dashboardDetails.currency}`;
+  const derivedMonths = deriveSpendingMonths();
   const bars = document.querySelectorAll(".chart-line .bar");
-  const maxSpending = Math.max(1, ...dashboardDetails.spendingMonths.map((month) => month.amount));
-  dashboardDetails.spendingMonths.forEach((month, index) => {
+  const maxSpending = Math.max(1, ...derivedMonths.map((month) => month.amount));
+  derivedMonths.forEach((month, index) => {
     bars[index].style.height = `${Math.max(4, (month.amount / maxSpending) * 100)}%`;
     bars[index].title = `${month.label}: ${formatDashboardCurrency(month.amount)}`;
     bars[index].setAttribute("role", "img");
     bars[index].setAttribute("aria-label", `${month.label}: ${formatDashboardCurrency(month.amount)}`);
   });
   document.querySelectorAll(".chart-scale span").forEach((label, index) => {
-    label.textContent = dashboardDetails.spendingMonths[index].label;
+    label.textContent = derivedMonths[index].label;
   });
 
   document.querySelectorAll(".rate-row").forEach((row, index) => {
     const rate = dashboardDetails.rates[index];
+    if (!rate) return;
     row.querySelector(".currency").textContent = rate.currency;
     const selectedRate = getCurrencyRate(dashboardDetails.currency);
     const currentRate = getCurrencyRate(rate.currency);
@@ -523,14 +643,15 @@ function renderDashboardDetails() {
     updateCurrencyConverter();
   }
 
+  const derivedTrends = deriveTrends();
   document.querySelectorAll(".trend-legend .legend-tag").forEach((tag, index) => {
-    tag.textContent = dashboardDetails.trendCategories[index];
+    tag.textContent = derivedTrends.categories[index];
   });
   document.querySelectorAll(".trend-chart path").forEach((path, index) => {
-    path.setAttribute("d", makeTrendPath(dashboardDetails.trendSeries[index]));
+    path.setAttribute("d", makeTrendPath(derivedTrends.series[index]));
   });
   document.querySelectorAll(".section-context, .trend-panel .card-description").forEach((context) => {
-    context.textContent = `${dashboardDetails.period} · ${dashboardDetails.currency}`;
+    context.textContent = `${periodLabel(dashboardDetails.period)} · ${dashboardDetails.currency}`;
   });
   renderTransactions();
 }
@@ -545,6 +666,7 @@ function updateBalance() {
 }
 
 function updateBudgetSummary() {
+  dashboardDetails.budgetSpent = deriveBudgetSpent();
   document.querySelector(".budget-summary").textContent =
     `${formatDashboardCurrency(dashboardDetails.budgetSpent)} of ${formatDashboardCurrency(dashboardDetails.budgetLimit)} budget`;
 }
@@ -617,7 +739,7 @@ function showBudgetDialog() {
   description.textContent = "Set a monthly budget. It is saved only in this browser and does not affect a real account.";
   const label = document.createElement("label");
   label.htmlFor = "monthly-budget";
-  label.textContent = "Monthly budget (" + dashboardDetails.currency + ")";
+  label.textContent = `Monthly budget (${dashboardDetails.currency})`;
   const input = document.createElement("input");
   input.id = "monthly-budget";
   input.name = "budget";
@@ -625,7 +747,7 @@ function showBudgetDialog() {
   input.min = "0.01";
   input.step = "0.01";
   input.required = true;
-  input.value = String(toDisplayAmount(dashboardDetails.budgetLimit));
+  input.value = String(fromStoreAmount(budgetLimit));
   const error = document.createElement("p");
   error.className = "dialog-error";
   error.setAttribute("aria-live", "polite");
@@ -641,8 +763,8 @@ function showBudgetDialog() {
       error.textContent = "Enter a budget greater than zero.";
       return;
     }
-    budgetLimit = toBaseAmount(value);
-    dashboardDetails.budgetLimit = toBaseAmount(value);
+    budgetLimit = toStoreAmount(value);
+    dashboardDetails.budgetLimit = budgetLimit;
     updateBudgetSummary();
     persistDashboardDetails();
     dialog.close();
@@ -704,14 +826,14 @@ function showEditDetailsDialog() {
   form.className = "details-editor";
   const note = document.createElement("p");
   note.className = "editor-note";
-  note.textContent = "Changes are saved in this browser and are visible to anyone using this browser profile. Amount fields use USD; rates are units per USD, and displayed amounts are converted with those rates.";
+  note.textContent = `Changes are saved in this browser and are visible to anyone using this browser profile. Amount fields use ${dashboardDetails.currency} (your dashboard currency); they are stored in USD. Rates are units per USD, and displayed amounts are converted with those rates. Budget spent, monthly spending and trends are now worked out from your transactions, so they cannot be edited here. Period is always the current month.`;
   form.append(note);
 
   const profile = addEditorGroup(form, "Profile and period");
   addEditorField(profile, "Greeting", "greeting", dashboardDetails.greeting, "text", { maxLength: 40 });
   addEditorField(profile, "Name", "name", dashboardDetails.name, "text", { maxLength: 40 });
   addEditorField(profile, "Subtitle", "subtitle", dashboardDetails.subtitle, "text", { maxLength: 100 });
-  addEditorField(profile, "Period", "period", dashboardDetails.period, "text", { maxLength: 30 });
+  addEditorField(profile, "Period (current month, YYYY-MM)", "period", dashboardDetails.period, "text", { maxLength: 7 });
   addEditorSelect(
     profile,
     "Currency",
@@ -721,19 +843,17 @@ function showEditDetailsDialog() {
   );
 
   const totals = addEditorGroup(form, "Balances and budget");
-  addEditorField(totals, "Total balance (USD)", "balance", dashboardDetails.balance, "number");
-  addEditorField(totals, "Savings (USD)", "savings", dashboardDetails.savings, "number");
+  addEditorField(totals, `Total balance (${dashboardDetails.currency})`, "balance", fromStoreAmount(dashboardDetails.balance), "number");
+  addEditorField(totals, `Savings (${dashboardDetails.currency})`, "savings", fromStoreAmount(dashboardDetails.savings), "number");
   addEditorField(totals, "Savings period", "savingsPeriod", dashboardDetails.savingsPeriod, "text", { maxLength: 30 });
-  addEditorField(totals, "Budget spent (USD)", "budgetSpent", dashboardDetails.budgetSpent, "number");
-  addEditorField(totals, "Budget limit (USD)", "budgetLimit", dashboardDetails.budgetLimit, "number", { min: 0.01 });
+  addEditorField(totals, `Budget limit (${dashboardDetails.currency})`, "budgetLimit", fromStoreAmount(dashboardDetails.budgetLimit), "number", { min: 0.01 });
 
-  const months = addEditorGroup(form, "Monthly spending chart");
-  dashboardDetails.spendingMonths.forEach((month, index) => {
-    addEditorField(months, `Month ${index + 1}`, `monthLabel${index}`, month.label, "text", {
-      maxLength: 10,
-    });
-    addEditorField(months, `Amount ${index + 1} (USD)`, `monthAmount${index}`, month.amount, "number");
-  });
+  // Monthly spending is derived from transactions now (P0-3) — shown, not edited.
+  const months = addEditorGroup(form, "Monthly spending chart (from transactions)");
+  const monthsNote = document.createElement("p");
+  monthsNote.className = "editor-note editor-group-note";
+  monthsNote.textContent = deriveSpendingMonths().map((m) => `${m.label}: ${formatDashboardCurrency(m.amount)}`).join(" · ");
+  months.append(monthsNote);
 
   const rates = addEditorGroup(form, "Exchange rates");
   const ratesNote = document.createElement("p");
@@ -769,9 +889,10 @@ function showEditDetailsDialog() {
     addEditorField(row, "Category", `transactionCategory${index}`, transaction.category, "text", {
       maxLength: 40,
     });
-    addEditorField(row, "Amount in USD (negative for expense)", `transactionAmount${index}`, transaction.amount, "number", {
+    addEditorField(row, `Amount in ${dashboardDetails.currency} (negative for expense)`, `transactionAmount${index}`, fromStoreAmount(transaction.amount), "number", {
       min: -1000000000,
     });
+    addEditorField(row, "Date", `transactionDate${index}`, transaction.date || todayIsoDate(), "date");
     addEditorField(row, "Time", `transactionTime${index}`, transaction.time, "text", {
       maxLength: 20,
     });
@@ -791,20 +912,20 @@ function showEditDetailsDialog() {
   transactions.append(addTransactionButton);
   form.addEventListener("click", (event) => {
     if (event.target.closest(".editor-add-transaction")) {
-      appendTransactionRow({ name: "", category: "", amount: 0, time: "" }, nextTransactionIndex);
+      appendTransactionRow({ name: "", category: "", amount: 0, time: "", date: todayIsoDate() }, nextTransactionIndex);
       nextTransactionIndex += 1;
     } else if (event.target.closest("[data-remove-transaction]")) {
       event.target.closest(".transaction-editor-row").remove();
     }
   });
 
-  const trends = addEditorGroup(form, "Spending trends");
-  dashboardDetails.trendCategories.forEach((category, index) => {
-    addEditorField(trends, `Category ${index + 1}`, `trendCategory${index}`, category, "text", { maxLength: 40 });
-    dashboardDetails.trendSeries[index].forEach((value, pointIndex) => {
-      addEditorField(trends, `${category} · point ${pointIndex + 1}`, `trend${index}Point${pointIndex}`, value, "number");
-    });
-  });
+  // Spending trends are derived from transactions now (P0-3) — shown, not edited.
+  const trends = addEditorGroup(form, "Spending trends (from transactions)");
+  const trendsNote = document.createElement("p");
+  trendsNote.className = "editor-note editor-group-note";
+  const derived = deriveTrends();
+  trendsNote.textContent = derived.categories.map((c, i) => `${c}: ${derived.series[i].map((v) => formatDashboardCurrency(v)).join(", ")}`).join(" · ");
+  trends.append(trendsNote);
 
   const error = document.createElement("p");
   error.className = "dialog-error";
@@ -824,18 +945,16 @@ function showEditDetailsDialog() {
       greeting: readText("greeting"),
       name: readText("name"),
       subtitle: readText("subtitle"),
-      period: readText("period"),
+      period: periodKey(today), // always the current month (P0-4)
       currency: readText("currency").toUpperCase(),
+      isDemo: dashboardDetails.isDemo,
       manualRates: false, // decided below, once the rate fields are compared
-      balance: readNumber("balance"),
-      savings: readNumber("savings"),
+      balance: toStoreAmount(readNumber("balance"), updated.currency),
+      savings: toStoreAmount(readNumber("savings"), updated.currency),
       savingsPeriod: readText("savingsPeriod"),
-      budgetSpent: readNumber("budgetSpent"),
-      budgetLimit: readNumber("budgetLimit"),
-      spendingMonths: dashboardDetails.spendingMonths.map((month, index) => ({
-        label: readText(`monthLabel${index}`).toUpperCase(),
-        amount: readNumber(`monthAmount${index}`),
-      })),
+      budgetSpent: 0, // recomputed from transactions below (P0-3)
+      budgetLimit: toStoreAmount(readNumber("budgetLimit"), updated.currency),
+      spendingMonths: deriveSpendingMonths().map((m) => ({ label: m.label, amount: m.amount })),
       rates: dashboardDetails.rates.map((rate, index) => ({
         currency: readText(`rateCurrency${index}`).toUpperCase(),
         value: readNumber(`rateValue${index}`),
@@ -846,16 +965,13 @@ function showEditDetailsDialog() {
         return {
           name: getValue("transactionName"),
           category: getValue("transactionCategory"),
-          amount: Number(row.querySelector('[name^="transactionAmount"]').value),
+          amount: toStoreAmount(Number(row.querySelector('[name^="transactionAmount"]').value), updated.currency),
+          date: getValue("transactionDate") || todayIsoDate(),
           time: getValue("transactionTime"),
         };
       }),
-      trendCategories: dashboardDetails.trendCategories.map((category, index) => (
-        readText(`trendCategory${index}`)
-      )),
-      trendSeries: dashboardDetails.trendSeries.map((series, index) => (
-        series.map((value, pointIndex) => readNumber(`trend${index}Point${pointIndex}`))
-      )),
+      trendCategories: deriveTrends().categories,
+      trendSeries: deriveTrends().series,
     };
 
     // Only freeze the live feed when the user actually changed a tracked rate.
@@ -884,6 +1000,7 @@ function showEditDetailsDialog() {
     }
 
     dashboardDetails = updated;
+    dashboardDetails.budgetSpent = deriveBudgetSpent();
     balance = updated.balance;
     budgetLimit = updated.budgetLimit;
     renderDashboardDetails();
@@ -942,7 +1059,7 @@ function showAccountsDialog() {
   nameInput.placeholder = "e.g. Savings";
   const balanceLabel = document.createElement("label");
   balanceLabel.htmlFor = "account-balance";
-  balanceLabel.textContent = "Balance (USD)";
+  balanceLabel.textContent = `Balance (${dashboardDetails.currency})`;
   const accountBalance = document.createElement("input");
   accountBalance.id = "account-balance";
   accountBalance.name = "balance";
@@ -967,7 +1084,7 @@ function showAccountsDialog() {
       error.textContent = "Enter an account name and a valid non-negative balance.";
       return;
     }
-    savedAccounts.push({ name, balance: value });
+    savedAccounts.push({ name, balance: toStoreAmount(value) });
     saveLocalValue("fintech-dashboard-accounts", savedAccounts);
     showAccountsDialog();
   });
@@ -1003,12 +1120,12 @@ function makeAmountDialog(action) {
 
   const message = document.createElement("p");
   message.textContent = action === "add"
-    ? "Choose an amount in " + dashboardDetails.currency + " to add to your account balance."
-    : "Choose an amount in " + dashboardDetails.currency + " to transfer from your account balance.";
+    ? `Choose an amount in ${dashboardDetails.currency} to add to your account balance.`
+    : `Choose an amount in ${dashboardDetails.currency} to transfer from your account balance.`;
 
   const label = document.createElement("label");
   label.htmlFor = "transaction-amount";
-  label.textContent = "Amount (" + dashboardDetails.currency + ")";
+  label.textContent = `Amount (${dashboardDetails.currency})`;
 
   const input = document.createElement("input");
   input.id = "transaction-amount";
@@ -1031,19 +1148,20 @@ function makeAmountDialog(action) {
   form.append(message, label, input, error, submit);
   form.addEventListener("submit", (event) => {
     event.preventDefault();
-    const amount = toBaseAmount(Number(input.value));
+    const amount = Number(input.value);
     if (!Number.isFinite(amount) || amount <= 0) {
       error.textContent = "Enter an amount greater than zero.";
       return;
     }
-    if (action === "transfer" && amount > balance) {
+    const storeAmount = toStoreAmount(amount);
+    if (action === "transfer" && storeAmount > balance) {
       error.textContent = "This amount is higher than your available balance.";
       return;
     }
 
-    balance = round2(balance + (action === "add" ? amount : -amount));
+    balance = round2(balance + (action === "add" ? storeAmount : -storeAmount));
     updateBalance();
-    addTransaction(action === "add" ? "Money added" : "Transfer", amount, action);
+    addTransaction(action === "add" ? "Money added" : "Transfer", storeAmount, action);
     dialog.close();
   });
 
@@ -1060,10 +1178,100 @@ function addTransaction(name, amount, action) {
     name,
     category: action === "add" ? "Deposit" : "Transfer",
     amount: action === "add" ? amount : -amount,
+    date: todayIsoDate(),
     time: timestamp,
   });
   renderTransactions();
   persistDashboardDetails();
+}
+
+// ---- P0-1: Add expense ----
+// Amount is typed in the dashboard currency and stored in USD (see header).
+function showAddExpenseDialog() {
+  const form = document.createElement("form");
+  form.className = "amount-form";
+  const description = document.createElement("p");
+  description.textContent = "Add what you spent. It is saved only in this browser.";
+  const nameLabel = document.createElement("label");
+  nameLabel.htmlFor = "expense-name";
+  nameLabel.textContent = "Merchant / what you spent";
+  const nameInput = document.createElement("input");
+  nameInput.id = "expense-name";
+  nameInput.name = "name";
+  nameInput.type = "text";
+  nameInput.maxLength = 60;
+  nameInput.required = true;
+  nameInput.placeholder = "e.g. Swiggy";
+  const amountLabel = document.createElement("label");
+  amountLabel.htmlFor = "expense-amount";
+  amountLabel.textContent = `Amount (${dashboardDetails.currency})`;
+  const amountInput = document.createElement("input");
+  amountInput.id = "expense-amount";
+  amountInput.name = "amount";
+  amountInput.type = "number";
+  amountInput.min = "0.01";
+  amountInput.step = "0.01";
+  amountInput.required = true;
+  amountInput.placeholder = "0.00";
+  const categoryLabel = document.createElement("label");
+  categoryLabel.htmlFor = "expense-category";
+  categoryLabel.textContent = "Category";
+  const categorySelect = document.createElement("select");
+  categorySelect.id = "expense-category";
+  categorySelect.name = "category";
+  EXPENSE_CATEGORIES.forEach((cat) => {
+    const option = document.createElement("option");
+    option.value = cat;
+    option.textContent = cat;
+    categorySelect.append(option);
+  });
+  const dateLabel = document.createElement("label");
+  dateLabel.htmlFor = "expense-date";
+  dateLabel.textContent = "Date";
+  const dateInput = document.createElement("input");
+  dateInput.id = "expense-date";
+  dateInput.name = "date";
+  dateInput.type = "date";
+  dateInput.required = true;
+  dateInput.value = todayIsoDate();
+  const error = document.createElement("p");
+  error.className = "dialog-error";
+  error.setAttribute("aria-live", "polite");
+  const submit = document.createElement("button");
+  submit.type = "submit";
+  submit.className = "dialog-action";
+  submit.textContent = "Add expense";
+  form.append(description, nameLabel, nameInput, amountLabel, amountInput, categoryLabel, categorySelect, dateLabel, dateInput, error, submit);
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const name = nameInput.value.trim();
+    const displayAmount = Number(amountInput.value);
+    const category = categorySelect.value;
+    const date = dateInput.value || todayIsoDate();
+    if (!name || !Number.isFinite(displayAmount) || displayAmount <= 0) {
+      error.textContent = "Enter what you spent and an amount greater than zero.";
+      return;
+    }
+    const storeAmount = toStoreAmount(displayAmount);
+    if (storeAmount > balance) {
+      error.textContent = "This amount is higher than your available balance.";
+      return;
+    }
+    const timestamp = date === todayIsoDate()
+      ? new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" }).format(new Date())
+      : "12:00 PM";
+    balance = round2(balance - storeAmount);
+    dashboardDetails.isDemo = false; // first real expense ends the demo
+    dashboardDetails.transactions.unshift({ name, category, amount: -storeAmount, date, time: timestamp });
+    dashboardDetails.budgetSpent = deriveBudgetSpent();
+    updateBalance();
+    updateBudgetSummary();
+    renderTransactions();
+    persistDashboardDetails();
+    dialog.close();
+  });
+  openDialog("Add expense", form);
+  nameInput.focus();
 }
 
 function sortTransactions() {
@@ -1131,7 +1339,10 @@ function showSettings() {
   const description = document.createElement("p");
   description.textContent = "Manage how amounts appear on this dashboard.";
   const toggle = makeButton(balancesHidden ? "Show balances" : "Hide balances", "toggle-balances");
-  container.append(description, toggle);
+  const resetNote = document.createElement("p");
+  resetNote.textContent = "Reset clears the demo data and your saved data in this browser, then starts fresh.";
+  const reset = makeButton("Reset Pocket data", "reset-pocket");
+  container.append(description, toggle, resetNote, reset);
   openDialog("Settings", container);
 }
 
@@ -1262,22 +1473,47 @@ menuButton.addEventListener("click", () => {
 });
 
 const balanceButtons = document.querySelectorAll(".balance-actions button");
-balanceButtons[0].setAttribute("aria-label", "Add 10 USD to balance");
-balanceButtons[1].setAttribute("aria-label", "Subtract 10 USD from balance");
+balanceButtons[0].setAttribute("aria-label", `Add 10 ${dashboardDetails.currency} to balance`);
+balanceButtons[1].setAttribute("aria-label", `Subtract 10 ${dashboardDetails.currency} from balance`);
 balanceButtons[0].addEventListener("click", () => {
-  balance = round2(balance + 10);
+  balance = round2(balance + toStoreAmount(10));
   updateBalance();
   persistDashboardDetails();
 });
 balanceButtons[1].addEventListener("click", () => {
-  if (balance < 10) {
+  const step = toStoreAmount(10);
+  if (balance < step) {
     openDialog("Balance", "The account balance cannot be reduced below zero.");
     return;
   }
-  balance = round2(balance - 10);
+  balance = round2(balance - step);
   updateBalance();
   persistDashboardDetails();
 });
+
+// Add Expense button: use the static #add-expense-btn if index.html has one;
+// otherwise create it in the quick-actions row so the feature works as-is.
+let addExpenseButton = document.querySelector("#add-expense-btn");
+if (!addExpenseButton) {
+  addExpenseButton = document.createElement("button");
+  addExpenseButton.id = "add-expense-btn";
+  addExpenseButton.type = "button";
+  addExpenseButton.className = "quick-btn";
+  addExpenseButton.innerHTML = '<span class="q-icon plus-icon"></span> Add expense';
+  const quickActions = document.querySelector(".quick-actions");
+  // Appended at the end on purpose: the code below wires quickButtons by index
+  // (0=Add money, 1=Transfer, 2=Accounts, 3=More), so inserting in the middle
+  // would shift those bindings onto the wrong buttons.
+  if (quickActions) quickActions.append(addExpenseButton);
+}
+addExpenseButton.addEventListener("click", showAddExpenseDialog);
+// Reset button, if index.html has one with id="reset-pocket-btn".
+const resetButton = document.querySelector("#reset-pocket-btn");
+if (resetButton) {
+  resetButton.addEventListener("click", () => {
+    if (window.confirm("Reset Pocket? This clears the demo data and your saved data in this browser.")) resetPocketData(true);
+  });
+}
 
 const quickButtons = document.querySelectorAll(".quick-btn");
 quickButtons[0].addEventListener("click", () => makeAmountDialog("add"));
@@ -1289,7 +1525,7 @@ document.querySelector(".edit-details-button").addEventListener("click", showEdi
 document.querySelector(".more-vert").addEventListener("click", () => {
   const container = document.createElement("div");
   const description = document.createElement("p");
-  description.textContent = "Download your transactions (amounts in USD) as a CSV file.";
+  description.textContent = "Download your transactions as a CSV file. Amounts are in USD (the stored currency); the dashboard shows them converted.";
   const exportButton = makeButton("Download transactions CSV", "export-spending");
   container.append(description, exportButton);
   openDialog("Spending options", container);
@@ -1351,6 +1587,9 @@ dialog.addEventListener("click", (event) => {
     balancesHidden = !balancesHidden;
     updateBalance();
     button.textContent = balancesHidden ? "Show balances" : "Hide balances";
+  } else if (button.dataset.dialogAction === "reset-pocket") {
+    dialog.close();
+    if (window.confirm("Reset Pocket? This clears the demo data and your saved data in this browser.")) resetPocketData(true);
   } else if (button.dataset.dialogAction === "close") {
     dialog.close();
   } else if (button.dataset.dialogAction === "transactions") {
@@ -1378,13 +1617,13 @@ dialog.addEventListener("click", (event) => {
     nameInput.maxLength = 40;
     const balanceLabel = document.createElement("label");
     balanceLabel.htmlFor = "edit-account-balance";
-    balanceLabel.textContent = "Balance (USD)";
+    balanceLabel.textContent = `Balance (${dashboardDetails.currency})`;
     const balanceInput = document.createElement("input");
     balanceInput.id = "edit-account-balance";
     balanceInput.type = "number";
     balanceInput.min = "0";
     balanceInput.step = "0.01";
-    balanceInput.value = String(account.balance);
+    balanceInput.value = String(fromStoreAmount(account.balance));
     balanceInput.required = true;
     const save = document.createElement("button");
     save.type = "submit";
@@ -1402,7 +1641,7 @@ dialog.addEventListener("click", (event) => {
         editError.textContent = "Enter an account name and a valid non-negative balance.";
         return;
       }
-      savedAccounts[index] = { name: updatedName, balance: updatedBalance };
+      savedAccounts[index] = { name: updatedName, balance: toStoreAmount(updatedBalance) };
       saveLocalValue("fintech-dashboard-accounts", savedAccounts);
       showAccountsDialog();
     });
