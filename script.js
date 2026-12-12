@@ -2003,3 +2003,74 @@ loadExchangeRates();
     } catch (err) { console.warn('Pocket P1-5 dead ends:', err); }
   });
 })();
+
+/* Pocket P1-6 — Transfer destination (12 Dec 2026).
+ * A transfer used to record only "Transfer" with no destination. This
+ * module adds a destination picker (Pocket Wallet, Bank \u2014 HDFC ****1234,
+ * UPI) to the Transfer dialog, remembers the last choice, and records the
+ * chosen destination on the transaction itself ("Transfer \u2192 Bank \u2014
+ * HDFC ****1234"). The app's own submit handler still runs first; this
+ * only annotates the transfer it just created, then re-renders and saves. */
+(function pocketP1TransferDestination() {
+  if (window.__pocketP1TransferDest) return; window.__pocketP1TransferDest = true;
+  var DEST_KEY = 'pocketLastTransferDestination';
+  var DESTINATIONS = ['Pocket Wallet', 'Bank \u2014 HDFC ****1234', 'UPI \u2014 user@okhdfc'];
+  function toast(message) { try { if (typeof window.PocketToast === 'function') window.PocketToast(message); } catch (e) {} }
+  window.addEventListener('load', function () {
+    try {
+      var transferBtn = null;
+      document.querySelectorAll('.quick-btn').forEach(function (btn) {
+        if (btn.textContent && btn.textContent.indexOf('Transfer') !== -1) transferBtn = btn;
+      });
+      if (!transferBtn) return;
+      transferBtn.addEventListener('click', function () {
+        setTimeout(function () {
+          try {
+            var form = document.querySelector('dialog .amount-form');
+            if (!form || form.querySelector('#transfer-destination')) return;
+            var last = null;
+            try { last = localStorage.getItem(DEST_KEY); } catch (e) {}
+            var wrap = document.createElement('label');
+            wrap.style.cssText = 'display:block;margin:10px 0 0;font-size:13px;font-weight:600;';
+            wrap.textContent = 'Destination';
+            var select = document.createElement('select');
+            select.id = 'transfer-destination';
+            select.setAttribute('aria-label', 'Transfer destination');
+            select.style.cssText = 'display:block;width:100%;margin-top:4px;padding:10px;border:1px solid #cbd5e1;border-radius:8px;';
+            DESTINATIONS.forEach(function (dest) {
+              var opt = document.createElement('option');
+              opt.value = dest; opt.textContent = dest;
+              if (dest === last) opt.selected = true;
+              select.appendChild(opt);
+            });
+            select.addEventListener('change', function () {
+              try { localStorage.setItem(DEST_KEY, select.value); } catch (e) {}
+            });
+            wrap.appendChild(select);
+            var submitBtn = form.querySelector('button[type="submit"], .dialog-actions button');
+            if (submitBtn && submitBtn.parentNode) submitBtn.parentNode.insertBefore(wrap, submitBtn);
+            else form.appendChild(wrap);
+            form.addEventListener('submit', function () {
+              setTimeout(function () {
+                try {
+                  var dest = select.value;
+                  if (!dest) return;
+                  var txs = dashboardDetails && dashboardDetails.transactions;
+                  if (!txs || !txs.length) return;
+                  var tx = txs[0];
+                  if (tx.category !== 'Transfer' || typeof tx.name !== 'string') return;
+                  if (tx.name.indexOf('\u2192') !== -1) return;
+                  tx.name = tx.name + ' \u2192 ' + dest;
+                  try { localStorage.setItem(DEST_KEY, dest); } catch (e) {}
+                  persistDashboardDetails();
+                  renderTransactions();
+                  toast('Transfer recorded: ' + tx.name);
+                } catch (err) { console.warn('Pocket P1-6 transfer (submit):', err); }
+              }, 60);
+            });
+          } catch (err) { console.warn('Pocket P1-6 transfer (dialog):', err); }
+        }, 60);
+      });
+    } catch (err) { console.warn('Pocket P1-6 transfer:', err); }
+  });
+})();
