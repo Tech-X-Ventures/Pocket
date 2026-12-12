@@ -1969,7 +1969,7 @@ loadExchangeRates();
       history = history.slice(-30);
       try { localStorage.setItem(KEY, JSON.stringify(history)); } catch (e) {}
       window.PocketInrRates = { rate: rate, source: source, history: history };
-      var card = document.querySelector('.rate-card');
+      var card = document.querySelector('.currency-converter');
       if (!card || document.querySelector('.pocket-inr-tracked')) return;
       var old = history.length >= 8 ? history[history.length - 8].rate : (history[0] ? history[0].rate : rate);
       var move = old ? ((rate - old) / old * 100) : 0;
