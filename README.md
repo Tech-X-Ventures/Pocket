@@ -1,8 +1,5 @@
 # Fintech Dashboard
-[![Live Demo](https://img.shields.io/badge/Live_Demo-22c55e?style=flat-square&logo=githubpages&logoColor=white)](https://tech-x-ventures.github.io/Pocket/)
-[![Version](https://img.shields.io/badge/Version-Live-blue?style=flat-square)](https://tech-x-ventures.github.io/Pocket/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow?style=flat-square)](https://opensource.org/licenses/MIT)
-[![No Login](https://img.shields.io/badge/No_Login-111111?style=flat-square)](https://tech-x-ventures.github.io/Pocket/)
+**Live link** - https://tech-x-ventures.github.io/Pocket/
 
 A responsive, browser-based personal finance dashboard built with plain HTML, CSS, and JavaScript. It has no build step, no package dependencies, and no backend.
 
