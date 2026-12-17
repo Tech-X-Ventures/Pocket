@@ -2310,6 +2310,86 @@ loadExchangeRates();
     document.body.appendChild(a); a.click();
     setTimeout(function () { URL.revokeObjectURL(url); if (a.parentNode) a.parentNode.removeChild(a); }, 500);
   }
+  /* Pocket encrypted backup crypto:start (17 Dec 2026, security round 3).
+   * Password-encrypted backup envelope: PBKDF2-SHA-256 (>=210k iterations,
+   * random 16-byte salt) derives an AES-GCM-256 key; random 12-byte IV.
+   * The plaintext is the same version-1 payload plain export writes, so
+   * validateBackup (H3 key whitelist) still runs after decryption. */
+  var ENCRYPTED_BACKUP_FORMAT = 'pocket-encrypted-backup';
+  var BACKUP_PBKDF2_ITERATIONS = 210000;
+  function bytesToBase64(bytes) {
+    var binary = '';
+    for (var i = 0; i < bytes.length; i += 0x8000) {
+      binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    }
+    return btoa(binary);
+  }
+  function base64ToBytes(text) {
+    var binary = atob(String(text));
+    var bytes = new Uint8Array(binary.length);
+    for (var i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    return bytes;
+  }
+  function isEncryptedBackup(data) {
+    return !!(data && typeof data === 'object' && data.app === 'Pocket' &&
+      data.encrypted === true && data.format === ENCRYPTED_BACKUP_FORMAT);
+  }
+  function checkBackupPassword(password) {
+    var pw = String(password || '');
+    if (pw.length < 8) return { ok: false, error: 'Use a password of at least 8 characters.' };
+    var classes = (/[a-z]/.test(pw) ? 1 : 0) + (/[A-Z]/.test(pw) ? 1 : 0) +
+      (/[0-9]/.test(pw) ? 1 : 0) + (/[^A-Za-z0-9]/.test(pw) ? 1 : 0);
+    if (pw.length < 12 || classes < 3) {
+      return { ok: true, warning: 'This password is weak. A longer password with a mix of letters, numbers and symbols protects your backup much better.' };
+    }
+    return { ok: true };
+  }
+  function deriveBackupKey(password, salt, iterations) {
+    return crypto.subtle.importKey('raw', new TextEncoder().encode(String(password)), 'PBKDF2', false, ['deriveKey'])
+      .then(function (material) {
+        return crypto.subtle.deriveKey(
+          { name: 'PBKDF2', hash: 'SHA-256', salt: salt, iterations: iterations },
+          material, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+      });
+  }
+  function encryptBackupPayload(payload, password) {
+    var salt = crypto.getRandomValues(new Uint8Array(16));
+    var iv = crypto.getRandomValues(new Uint8Array(12));
+    return deriveBackupKey(password, salt, BACKUP_PBKDF2_ITERATIONS).then(function (key) {
+      return crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, key,
+        new TextEncoder().encode(JSON.stringify(payload)));
+    }).then(function (ciphertext) {
+      return {
+        app: 'Pocket', encrypted: true, format: ENCRYPTED_BACKUP_FORMAT, version: 2,
+        exportedAt: payload.exportedAt || new Date().toISOString(),
+        kdf: { name: 'PBKDF2', hash: 'SHA-256', iterations: BACKUP_PBKDF2_ITERATIONS, salt: bytesToBase64(salt) },
+        cipher: { name: 'AES-GCM', iv: bytesToBase64(iv) },
+        data: bytesToBase64(new Uint8Array(ciphertext))
+      };
+    });
+  }
+  function decryptBackupEnvelope(envelope, password) {
+    if (!isEncryptedBackup(envelope)) return Promise.reject(new Error('That file is not an encrypted Pocket backup.'));
+    var kdf = envelope.kdf || {}, cipher = envelope.cipher || {};
+    var iterations = Number(kdf.iterations);
+    var salt, iv, data;
+    try { salt = base64ToBytes(kdf.salt); iv = base64ToBytes(cipher.iv); data = base64ToBytes(envelope.data); }
+    catch (e) { return Promise.reject(new Error('That encrypted backup is damaged.')); }
+    if (kdf.name !== 'PBKDF2' || kdf.hash !== 'SHA-256' || cipher.name !== 'AES-GCM' ||
+        !isFinite(iterations) || iterations < 100000 || iterations > 5000000 ||
+        salt.length < 16 || iv.length !== 12 || !data.length) {
+      return Promise.reject(new Error('That encrypted backup is damaged or uses unsupported settings.'));
+    }
+    return deriveBackupKey(password, salt, iterations).then(function (key) {
+      return crypto.subtle.decrypt({ name: 'AES-GCM', iv: iv }, key, data);
+    }).then(function (plaintext) {
+      return JSON.parse(new TextDecoder().decode(plaintext));
+    }).catch(function (err) {
+      if (err && /damaged|unsupported|not an encrypted/.test(err.message || '')) throw err;
+      throw new Error('Wrong password, or that backup file is damaged. Nothing was restored.');
+    });
+  }
+  /* Pocket encrypted backup crypto:end */
   function exportBackup() {
     var keys = collectKeys();
     var payload = { app: 'Pocket', version: 1, exportedAt: new Date().toISOString(), keyCount: Object.keys(keys).length, keys: keys };
@@ -2343,27 +2423,171 @@ loadExchangeRates();
     } catch (e) { return { ok: false, error: 'Could not write the backup into this browser: ' + e.message }; }
     return { ok: true, keyCount: Object.keys(data.keys).length, exportedAt: data.exportedAt || '' };
   }
+  function exportEncryptedBackup(password) {
+    var keys = collectKeys();
+    var payload = { app: 'Pocket', version: 1, exportedAt: new Date().toISOString(), keyCount: Object.keys(keys).length, keys: keys };
+    return encryptBackupPayload(payload, password).then(function (envelope) {
+      var today = new Date().toISOString().slice(0, 10);
+      download('pocket-backup-' + today + '.json', JSON.stringify(envelope, null, 2));
+      if (typeof window.PocketToast === 'function') window.PocketToast('Encrypted backup downloaded: ' + payload.keyCount + ' keys');
+      return envelope;
+    });
+  }
+  function makePasswordField(labelText, autocomplete) {
+    var label = document.createElement('label');
+    label.style.display = 'block'; label.style.margin = '12px 0 4px'; label.style.fontWeight = '600';
+    label.textContent = labelText;
+    var input = document.createElement('input');
+    input.type = 'password'; input.autocomplete = autocomplete;
+    input.style.width = '100%'; input.style.boxSizing = 'border-box';
+    input.style.padding = '10px 12px'; input.style.borderRadius = '8px';
+    input.style.border = '1px solid #cbd5e1'; input.style.fontSize = '16px';
+    label.appendChild(input);
+    return { label: label, input: input };
+  }
   function confirmExportBackup() {
     var content = document.createElement('div');
-    var warning = document.createElement('p');
-    warning.textContent = 'This backup file is not encrypted. Anyone who gets the file can read everything in it, including your financial data and your profile photo. Store it somewhere private and do not share it.';
-    content.appendChild(warning);
+    var intro = document.createElement('p');
+    intro.textContent = 'Protect this backup with a password. You will need the same password to restore it, and there is no way to recover it if you forget it.';
+    content.appendChild(intro);
+    var pw = makePasswordField('Backup password', 'new-password');
+    var confirm = makePasswordField('Confirm password', 'new-password');
+    content.appendChild(pw.label); content.appendChild(confirm.label);
+    var message = document.createElement('p');
+    message.setAttribute('role', 'alert'); message.style.color = '#b91c1c'; message.style.minHeight = '1.2em';
+    content.appendChild(message);
+    var weakConfirmed = false, plainConfirmed = false;
+    function resetConfirmations() {
+      weakConfirmed = false; plainConfirmed = false;
+      downloadBtn.textContent = 'Download encrypted backup';
+      plainBtn.textContent = 'Download without password';
+    }
+    pw.input.addEventListener('input', resetConfirmations);
+    confirm.input.addEventListener('input', resetConfirmations);
     var actions = document.createElement('div');
     actions.className = 'dialog-actions';
     var cancelBtn = document.createElement('button');
     cancelBtn.type = 'button'; cancelBtn.className = 'secondary-btn'; cancelBtn.textContent = 'Cancel';
     cancelBtn.addEventListener('click', function () { if (dialog.open) dialog.close(); });
     var downloadBtn = document.createElement('button');
-    downloadBtn.type = 'button'; downloadBtn.className = 'primary-btn'; downloadBtn.textContent = 'Download backup';
+    downloadBtn.type = 'button'; downloadBtn.className = 'primary-btn'; downloadBtn.textContent = 'Download encrypted backup';
     downloadBtn.addEventListener('click', function () {
-      if (dialog.open) dialog.close();
-      exportBackup();
+      message.textContent = '';
+      if (pw.input.value !== confirm.input.value) { message.textContent = 'The two passwords do not match.'; return; }
+      var check = checkBackupPassword(pw.input.value);
+      if (!check.ok) { message.textContent = check.error; return; }
+      if (check.warning && !weakConfirmed) {
+        weakConfirmed = true;
+        message.textContent = check.warning + ' Tap "Use this password anyway" only if you are sure.';
+        downloadBtn.textContent = 'Use this password anyway';
+        return;
+      }
+      downloadBtn.disabled = true; downloadBtn.textContent = 'Encrypting...';
+      exportEncryptedBackup(pw.input.value).then(function () {
+        if (dialog.open) dialog.close();
+      }).catch(function () {
+        downloadBtn.disabled = false; downloadBtn.textContent = 'Download encrypted backup';
+        message.textContent = 'Could not encrypt the backup in this browser. Nothing was downloaded.';
+      });
     });
     actions.appendChild(cancelBtn); actions.appendChild(downloadBtn);
     content.appendChild(actions);
-    openDialog('Download backup?', content);
+    var plainWarning = document.createElement('p');
+    plainWarning.style.marginTop = '16px';
+    plainWarning.textContent = 'Without a password, anyone who gets the backup file can read everything in it, including your financial data and your profile photo.';
+    content.appendChild(plainWarning);
+    var plainBtn = document.createElement('button');
+    plainBtn.type = 'button'; plainBtn.className = 'secondary-btn'; plainBtn.textContent = 'Download without password';
+    plainBtn.addEventListener('click', function () {
+      if (!plainConfirmed) {
+        plainConfirmed = true;
+        message.textContent = 'This backup will not be encrypted. Store it somewhere private and do not share it.';
+        plainBtn.textContent = 'Download unencrypted anyway';
+        return;
+      }
+      if (dialog.open) dialog.close();
+      exportBackup();
+    });
+    content.appendChild(plainBtn);
+    openDialog('Download backup', content);
+    setTimeout(function () { pw.input.focus(); }, 50);
   }
-  window.PocketBackup = { exportBackup: exportBackup, importBackupData: importBackupData, validateBackup: validateBackup, collectKeys: collectKeys };
+  function showRestoreConfirm(data) {
+    var content = document.createElement('div');
+    var count = Object.keys(data.keys).length;
+    var summary = document.createElement('p');
+    summary.textContent = 'This backup has ' + count + ' keys' + (data.exportedAt ? ' exported on ' + String(data.exportedAt).slice(0, 10) : '') + '.';
+    var replaceNote = document.createElement('p');
+    replaceNote.textContent = 'Restoring it replaces all Pocket data in this browser. Keep your current data? Export a backup first if you have not already.';
+    content.appendChild(summary); content.appendChild(replaceNote);
+    var actions = document.createElement('div');
+    actions.className = 'dialog-actions';
+    var cancelBtn = document.createElement('button');
+    cancelBtn.type = 'button'; cancelBtn.className = 'secondary-btn'; cancelBtn.textContent = 'Cancel';
+    cancelBtn.addEventListener('click', function () { if (dialog.open) dialog.close(); });
+    var restoreBtn = document.createElement('button');
+    restoreBtn.type = 'button'; restoreBtn.className = 'primary-btn'; restoreBtn.textContent = 'Restore backup';
+    restoreBtn.addEventListener('click', function () {
+      var result = importBackupData(data);
+      if (!result.ok) {
+        if (typeof window.PocketToast === 'function') window.PocketToast(result.error);
+        if (dialog.open) dialog.close();
+        return;
+      }
+      if (dialog.open) dialog.close();
+      location.reload();
+    });
+    actions.appendChild(cancelBtn); actions.appendChild(restoreBtn);
+    content.appendChild(actions);
+    openDialog('Import backup', content);
+  }
+  function showImportError(error) {
+    var content = document.createElement('div');
+    var p = document.createElement('p');
+    p.className = 'dialog-error'; p.style.color = '#b91c1c'; p.textContent = error;
+    var hint = document.createElement('p');
+    hint.textContent = 'Choose a pocket-backup-*.json file exported from Pocket.';
+    content.appendChild(p); content.appendChild(hint);
+    openDialog('Import backup', content);
+  }
+  function promptImportPassword(envelope) {
+    var content = document.createElement('div');
+    var intro = document.createElement('p');
+    intro.textContent = 'This backup is password-protected. Enter its password to continue.';
+    content.appendChild(intro);
+    var pw = makePasswordField('Backup password', 'current-password');
+    content.appendChild(pw.label);
+    var message = document.createElement('p');
+    message.setAttribute('role', 'alert'); message.style.color = '#b91c1c'; message.style.minHeight = '1.2em';
+    content.appendChild(message);
+    var actions = document.createElement('div');
+    actions.className = 'dialog-actions';
+    var cancelBtn = document.createElement('button');
+    cancelBtn.type = 'button'; cancelBtn.className = 'secondary-btn'; cancelBtn.textContent = 'Cancel';
+    cancelBtn.addEventListener('click', function () { if (dialog.open) dialog.close(); });
+    var unlockBtn = document.createElement('button');
+    unlockBtn.type = 'button'; unlockBtn.className = 'primary-btn'; unlockBtn.textContent = 'Unlock backup';
+    function unlock() {
+      if (!pw.input.value) { message.textContent = 'Enter the backup password.'; return; }
+      unlockBtn.disabled = true; unlockBtn.textContent = 'Unlocking...';
+      decryptBackupEnvelope(envelope, pw.input.value).then(function (data) {
+        var error = validateBackup(data);
+        if (error) { showImportError(error); return; }
+        showRestoreConfirm(data);
+      }).catch(function (err) {
+        unlockBtn.disabled = false; unlockBtn.textContent = 'Unlock backup';
+        message.textContent = err && err.message ? err.message : 'Wrong password, or that backup file is damaged. Nothing was restored.';
+        pw.input.select();
+      });
+    }
+    unlockBtn.addEventListener('click', unlock);
+    pw.input.addEventListener('keydown', function (e) { if (e.key === 'Enter') unlock(); });
+    actions.appendChild(cancelBtn); actions.appendChild(unlockBtn);
+    content.appendChild(actions);
+    openDialog('Import backup', content);
+    setTimeout(function () { pw.input.focus(); }, 50);
+  }
+  window.PocketBackup = { exportBackup: exportBackup, exportEncryptedBackup: exportEncryptedBackup, importBackupData: importBackupData, validateBackup: validateBackup, collectKeys: collectKeys, encryptBackupPayload: encryptBackupPayload, decryptBackupEnvelope: decryptBackupEnvelope, isEncryptedBackup: isEncryptedBackup, checkBackupPassword: checkBackupPassword };
   window.addEventListener('load', function () {
     try {
       var sortBtn = document.querySelector('.sort-btn');
@@ -2398,35 +2622,11 @@ loadExchangeRates();
         reader.onload = function () {
           var data = null, parseError = null;
           try { data = JSON.parse(String(reader.result)); } catch (e) { parseError = 'That file is not valid JSON.'; }
-          var error = parseError || validateBackup(data);
-          var content = document.createElement('div');
-          if (error) {
-            content.innerHTML = '<p class="dialog-error" style="color:#b91c1c;">' + error + '</p><p>Choose a pocket-backup-*.json file exported from Pocket.</p>';
-            openDialog('Import backup', content);
-            return;
-          }
-          var count = Object.keys(data.keys).length;
-          content.innerHTML = '<p>This backup has <strong>' + count + ' keys</strong>' + (data.exportedAt ? ' exported on <strong>' + data.exportedAt.slice(0, 10) + '</strong>' : '') + '.</p><p>Restoring it replaces all Pocket data in this browser. Keep your current data? Export a backup first if you have not already.</p>';
-          var actions = document.createElement('div');
-          actions.className = 'dialog-actions';
-          var cancelBtn = document.createElement('button');
-          cancelBtn.type = 'button'; cancelBtn.className = 'secondary-btn'; cancelBtn.textContent = 'Cancel';
-          cancelBtn.addEventListener('click', function () { (function(){var d=document.querySelector('dialog[open]');if(d)d.close();})(); });
-          var restoreBtn = document.createElement('button');
-          restoreBtn.type = 'button'; restoreBtn.className = 'primary-btn'; restoreBtn.textContent = 'Restore backup';
-          restoreBtn.addEventListener('click', function () {
-            var result = importBackupData(data);
-            if (!result.ok) {
-              if (typeof window.PocketToast === 'function') window.PocketToast(result.error);
-              (function(){var d=document.querySelector('dialog[open]');if(d)d.close();})();
-              return;
-            }
-            (function(){var d=document.querySelector('dialog[open]');if(d)d.close();})();
-            location.reload();
-          });
-          actions.appendChild(cancelBtn); actions.appendChild(restoreBtn);
-          content.appendChild(actions);
-          openDialog('Import backup', content);
+          if (parseError) { showImportError(parseError); return; }
+          if (isEncryptedBackup(data)) { promptImportPassword(data); return; }
+          var error = validateBackup(data);
+          if (error) { showImportError(error); return; }
+          showRestoreConfirm(data);
         };
         reader.readAsText(file);
         fileInput.value = '';
