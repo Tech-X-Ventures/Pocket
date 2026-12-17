@@ -2343,6 +2343,26 @@ loadExchangeRates();
     } catch (e) { return { ok: false, error: 'Could not write the backup into this browser: ' + e.message }; }
     return { ok: true, keyCount: Object.keys(data.keys).length, exportedAt: data.exportedAt || '' };
   }
+  function confirmExportBackup() {
+    var content = document.createElement('div');
+    var warning = document.createElement('p');
+    warning.textContent = 'This backup file is not encrypted. Anyone who gets the file can read everything in it, including your financial data and your profile photo. Store it somewhere private and do not share it.';
+    content.appendChild(warning);
+    var actions = document.createElement('div');
+    actions.className = 'dialog-actions';
+    var cancelBtn = document.createElement('button');
+    cancelBtn.type = 'button'; cancelBtn.className = 'secondary-btn'; cancelBtn.textContent = 'Cancel';
+    cancelBtn.addEventListener('click', function () { if (dialog.open) dialog.close(); });
+    var downloadBtn = document.createElement('button');
+    downloadBtn.type = 'button'; downloadBtn.className = 'primary-btn'; downloadBtn.textContent = 'Download backup';
+    downloadBtn.addEventListener('click', function () {
+      if (dialog.open) dialog.close();
+      exportBackup();
+    });
+    actions.appendChild(cancelBtn); actions.appendChild(downloadBtn);
+    content.appendChild(actions);
+    openDialog('Download backup?', content);
+  }
   window.PocketBackup = { exportBackup: exportBackup, importBackupData: importBackupData, validateBackup: validateBackup, collectKeys: collectKeys };
   window.addEventListener('load', function () {
     try {
@@ -2355,7 +2375,7 @@ loadExchangeRates();
       backupBtn.className = 'sort-btn pocket-backup-btn';
       backupBtn.textContent = 'Backup JSON';
       backupBtn.setAttribute('aria-label', 'Download a full JSON backup of Pocket');
-      backupBtn.addEventListener('click', function () { try { exportBackup(); } catch (e) {} });
+      backupBtn.addEventListener('click', function () { try { confirmExportBackup(); } catch (e) {} });
       container.appendChild(backupBtn);
       var fileInput = document.createElement('input');
       fileInput.type = 'file';
@@ -2391,17 +2411,17 @@ loadExchangeRates();
           actions.className = 'dialog-actions';
           var cancelBtn = document.createElement('button');
           cancelBtn.type = 'button'; cancelBtn.className = 'secondary-btn'; cancelBtn.textContent = 'Cancel';
-          cancelBtn.addEventListener('click', function () { closeDialog(); });
+          cancelBtn.addEventListener('click', function () { (function(){var d=document.querySelector('dialog[open]');if(d)d.close();})(); });
           var restoreBtn = document.createElement('button');
           restoreBtn.type = 'button'; restoreBtn.className = 'primary-btn'; restoreBtn.textContent = 'Restore backup';
           restoreBtn.addEventListener('click', function () {
             var result = importBackupData(data);
             if (!result.ok) {
               if (typeof window.PocketToast === 'function') window.PocketToast(result.error);
-              closeDialog();
+              (function(){var d=document.querySelector('dialog[open]');if(d)d.close();})();
               return;
             }
-            closeDialog();
+            (function(){var d=document.querySelector('dialog[open]');if(d)d.close();})();
             location.reload();
           });
           actions.appendChild(cancelBtn); actions.appendChild(restoreBtn);
