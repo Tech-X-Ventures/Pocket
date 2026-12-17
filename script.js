@@ -2325,7 +2325,13 @@ loadExchangeRates();
     var names = Object.keys(data.keys);
     if (!names.length) return 'That backup is empty.';
     for (var i = 0; i < names.length; i++) {
-      if (typeof data.keys[names[i]] !== 'string') return 'That backup is damaged (key ' + names[i] + ' is not text).';
+      // Security (H3, 17 Dec 2026): all Tech-X-Ventures sites share one
+      // origin, so a backup must only ever write Pocket's own keys --
+      // never another product's data. Same prefixes export collects.
+      if (names[i].indexOf('fintech-dashboard-') !== 0 && names[i].indexOf('pocket') !== 0) {
+        return 'That backup contains data that does not belong to Pocket, so it was not restored.';
+      }
+      if (typeof data.keys[names[i]] !== 'string') return 'That backup is damaged (one of its entries is not text).';
     }
     return null;
   }
