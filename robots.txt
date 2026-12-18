@@ -1,4 +1,0 @@
-User-agent: *
-Allow: /
-
-Sitemap: https://pocket-techx.pages.dev/sitemap.xml
