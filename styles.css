@@ -1857,3 +1857,24 @@ canvas {
   content-visibility: auto;
   contain-intrinsic-size: auto 400px;
 }
+
+/* Pocket mobile layout (~390px) — compact sidebar, overflow guards,
+   wrapping rows and 44px touch targets. Desktop untouched. */
+@media (max-width: 640px) {
+  .sidebar { padding: 18px 16px 14px; }
+  .profile-ring { width: 48px; height: 48px; }
+  .brand-block { margin-top: 8px; margin-bottom: 0; }
+  .brand-name { font-size: 1.2rem; }
+  .sidebar-nav { margin-top: 16px; gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .nav-item { min-height: 44px; padding: 10px; font-size: 0.95rem; }
+  .main-panel, .panel, .meta { min-width: 0; max-width: 100%; }
+  .main-panel { padding: 14px 12px; }
+  .panel { padding: 14px 12px 10px; border-radius: 20px; }
+  .date-line, .goal-row { flex-wrap: wrap; gap: 6px 12px; }
+  .transactions-list { overflow-x: visible; }
+  .transactions-list li { grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; }
+  .transactions-list .time-stamp { display: none; }
+  .meta strong, .meta span { overflow-wrap: anywhere; }
+  button, .quick-btn, select, input[type="checkbox"] { min-height: 44px; }
+  .currency-picker select { min-height: 44px; }
+}
