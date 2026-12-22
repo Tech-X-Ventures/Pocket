@@ -80,7 +80,7 @@ let sortMode = "default";
     overlay.style.cssText = 'position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:rgba(15,23,42,.55);padding:16px;';
     overlay.innerHTML = '<div style="background:#fff;border-radius:16px;max-width:440px;width:100%;padding:24px;box-shadow:0 20px 60px rgba(0,0,0,.25);font-family:inherit;">' +
       '<h2 style="margin:0 0 4px;font-size:22px;">Set up Pocket in a minute</h2>' +
-      '<p style="margin:0 0 16px;color:#475569;font-size:14px;">Three quick steps. Your data stays in this browser.</p>' +
+      '<p style="margin:0 0 16px;color:#475569;font-size:14px;">Three quick steps. As a guest your data stays in this browser; sign in to sync it across devices.</p>' +
       '<label style="display:block;font-size:13px;font-weight:600;margin-bottom:4px;">Your name</label>' +
       '<input id="pob-name" type="text" placeholder="Alex" style="width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:8px;margin-bottom:12px;" />' +
       '<label style="display:block;font-size:13px;font-weight:600;margin-bottom:4px;">Display currency</label>' +
