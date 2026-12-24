@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://open.er-api.com https://bsszivjcccknkutkeoau.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://api.github.com https://open.er-api.com https://bsszivjcccknkutkeoau.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'" />
     <meta name="referrer" content="strict-origin-when-cross-origin" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#f4f4f4">
@@ -108,6 +108,7 @@
             </label>
             <button class="action-plain bell-icon" type="button" aria-label="Notifications"></button>
             <button class="action-plain menu-icon" type="button" aria-label="Menu" aria-expanded="true"></button>
+            <a class="techx-download-latest" data-techx-download="Pocket" href="https://github.com/Tech-X-Ventures/Pocket/releases/latest" target="_blank" rel="noopener noreferrer" style="--techx-download-bg:#0d4dc8" aria-label="Download latest version for Android"><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v8m0 0L4.8 6.8M8 10l3.2-3.2M3 13.5h10"/></svg><span>Download latest version</span><span class="techx-download-version">Android</span></a>
             <button class="edit-details-button" type="button">Edit details</button>
             <button class="profile-button" type="button" aria-label="Alex's profile">
               <span class="profile-face" aria-hidden="true">
@@ -336,5 +337,6 @@
     <script src="auth-v3.js" defer></script>
     <script src="auth-ui-v3.js" defer></script>
     <script src="auth-init-v3.js" defer></script>
+    <script src="download-latest.js" defer></script>
   <footer>  <small>Exchange rates by <a href="https://www.exchangerate-api.com" target="_blank" rel="noopener noreferrer">ExchangeRate-API</a> &middot; <a href="https://tech-x-ventures.github.io/Tech-X-Ventures/" target="_blank" rel="noopener noreferrer">Tech-X-Ventures</a></small></footer></body>
 </html>
