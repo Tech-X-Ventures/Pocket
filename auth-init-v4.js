@@ -8,7 +8,8 @@
    feature and all existing data on this device exactly as before. */
 (function () {
   "use strict";
-  var GUEST_KEY = "techx.guest.pocket";
+  // .v2: old guest choice reset once, so sign-in shows first after this update; a new guest choice is respected.
+  var GUEST_KEY = "techx.guest.pocket.v2";
   // Google sends the browser back to exactly this address (capital P).
   var GOOGLE_REDIRECT_URL = "https://tech-x-ventures.github.io/Pocket/";
   var auth = TechXAuth.create({
@@ -70,9 +71,10 @@
     buttonEl.addEventListener("click", function () {
       if (currentSession) {
         auth.signOut().then(function () {
-          // Stay in the app as a guest; do not reopen the login screen.
-          try { localStorage.setItem(GUEST_KEY, "1"); } catch (e) {}
+          // Sign-in page shows again after sign out.
+          try { localStorage.removeItem(GUEST_KEY); } catch (e) {}
           render(null);
+          login.open(); // sign-in page shows again after sign out
         });
       } else {
         login.open();
@@ -94,8 +96,9 @@
 
   function signOutAsGuest() {
     auth.signOut().then(function () {
-      try { localStorage.setItem(GUEST_KEY, "1"); } catch (e) {}
+      try { localStorage.removeItem(GUEST_KEY); } catch (e) {}
       render(null);
+      login.open(); // sign-in page shows again after sign out
     });
   }
 
