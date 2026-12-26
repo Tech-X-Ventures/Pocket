@@ -1878,3 +1878,19 @@ canvas {
   button, .quick-btn, select, input[type="checkbox"] { min-height: 44px; }
   .currency-picker select { min-height: 44px; }
 }
+
+/* Pocket fix 26 Dec 2026: transactions actions must never overflow phone. */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+@media (max-width: 760px) {
+  .dashboard-shell, .main-panel, .bottom-grid, .panel { width: 100%; max-width: 100%; min-width: 0; }
+  .bottom-grid { grid-template-columns: minmax(0, 1fr); }
+  .transactions-panel { overflow: hidden; }
+  .transactions-panel .panel-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .transactions-panel .panel-head h2 { flex: 1 1 100%; font-size: 1.05rem; }
+  .transactions-panel .section-context { order: 2; flex: 1 1 100%; width: auto; margin: 0; text-align: left; }
+  .transactions-panel .panel-head .sort-btn,
+  .transactions-panel .panel-head .see-all,
+  .transactions-panel .panel-head select { flex: 1 1 42%; min-width: 0; max-width: 100%; height: auto; min-height: 44px; padding: 8px 10px; font-size: 0.85rem; white-space: normal; overflow-wrap: anywhere; }
+  .transactions-list li { grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; padding: 12px 2px; }
+  .transactions-list .amount { min-width: 0; overflow-wrap: anywhere; text-align: right; }
+}

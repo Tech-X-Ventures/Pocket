@@ -8,8 +8,9 @@
    feature and all existing data on this device exactly as before. */
 (function () {
   "use strict";
-  // .v2: old guest choice reset once, so sign-in shows first after this update; a new guest choice is respected.
-  var GUEST_KEY = "techx.guest.pocket.v2";
+  // Guest is session-only: every fresh open signed-out shows sign-in first.
+  var GUEST_KEY = "techx.guest.pocket.session";
+  try { localStorage.removeItem("techx.guest.pocket.v2"); localStorage.removeItem("techx.guest.pocket"); } catch (e) {}
   // Google sends the browser back to exactly this address (capital P).
   var GOOGLE_REDIRECT_URL = "https://tech-x-ventures.github.io/Pocket/";
   var auth = TechXAuth.create({
@@ -51,7 +52,7 @@
     appKey: "pocket",
     googleRedirectUrl: GOOGLE_REDIRECT_URL,
     onSuccess: function (session) {
-      try { localStorage.removeItem(GUEST_KEY); } catch (e) {}
+      try { sessionStorage.removeItem(GUEST_KEY); } catch (e) {}
       try {
         if (session && session.user && session.user.id) {
           localStorage.setItem("techx.profile.owner", session.user.id);
@@ -62,7 +63,7 @@
       auth.startDataSync("pocket"); // app data sync
     },
     onGuest: function () {
-      try { localStorage.setItem(GUEST_KEY, "1"); } catch (e) {}
+      try { sessionStorage.setItem(GUEST_KEY, "1"); } catch (e) {}
       render(null);
     }
   });
@@ -72,7 +73,7 @@
       if (currentSession) {
         auth.signOut().then(function () {
           // Sign-in page shows again after sign out.
-          try { localStorage.removeItem(GUEST_KEY); } catch (e) {}
+          try { sessionStorage.removeItem(GUEST_KEY); } catch (e) {}
           render(null);
           login.open(); // sign-in page shows again after sign out
         });
@@ -85,7 +86,7 @@
   auth.onAuthChange(function (session) { render(session); });
 
   function startSignedIn(session) {
-    try { localStorage.removeItem(GUEST_KEY); } catch (e) {}
+    try { sessionStorage.removeItem(GUEST_KEY); } catch (e) {}
     render(session);
     auth.syncProfile("pocket"); // user database row, fire-and-forget
     // Existing shared-device guard inside startDataSync: a different
@@ -96,7 +97,7 @@
 
   function signOutAsGuest() {
     auth.signOut().then(function () {
-      try { localStorage.removeItem(GUEST_KEY); } catch (e) {}
+      try { sessionStorage.removeItem(GUEST_KEY); } catch (e) {}
       render(null);
       login.open(); // sign-in page shows again after sign out
     });
@@ -168,12 +169,12 @@
   }
 
   // Never lock anyone out: a stored session (even one due for refresh)
-  // or a previous guest choice goes straight into the app.
+  // guest choice in this session goes straight into the app.
   function startNormally() {
     var stored = null;
     try { stored = auth.getSession(); } catch (e) {}
     var guest = false;
-    try { guest = !!localStorage.getItem(GUEST_KEY); } catch (e) {}
+    try { guest = !!sessionStorage.getItem(GUEST_KEY); } catch (e) {}
     render(stored);
     if (!stored && !guest) login.open();
     auth.getValidSession().then(function (session) {

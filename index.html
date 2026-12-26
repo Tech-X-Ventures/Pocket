@@ -22,7 +22,7 @@
     <meta name="twitter:description" content="A modern expense tracker. Track spending, budgets and transactions in your browser. Free, with sign-in with Google or an email code to sync across devices (a phone number is required for your account), or guest use on this device.">
     <meta name="twitter:image" content="https://tech-x-ventures.github.io/Pocket/og-image.png">
     <link rel="preload" href="fonts/Inter-latin.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="styles.css?v=20261215" />
+    <link rel="stylesheet" href="styles.css?v=20261226b" />
     <link rel="stylesheet" href="auth-v4.css" />
   <link rel="manifest" href="manifest.json" />
 </head>
@@ -37,7 +37,7 @@
             <span class="nose"></span>
             <span class="mouth"></span>
           </div>
-          <img class="profile-photo-image" alt="Alex's profile photo" hidden />
+          <img class="profile-photo-image" alt="Your profile photo" hidden />
         </div>
 
         <div class="brand-block"> <span class="brand-name">Pocket</span> <span class="brand-subtitle">Expense Tracker</span> </div> <nav class="sidebar-nav" aria-label="Main navigation">
@@ -98,7 +98,7 @@
       <main class="main-panel">
         <header class="topbar">
           <div class="title-block">
-            <h1>Good morning, <span>Alex</span></h1>
+            <h1>Good morning, <span>there</span></h1>
             <p>Here's an overview of your finances</p>
           </div>
 
@@ -111,7 +111,7 @@
             <button class="action-plain menu-icon" type="button" aria-label="Menu" aria-expanded="true"></button>
             <a class="techx-download-latest" hidden data-techx-download="Pocket" href="https://github.com/Tech-X-Ventures/Pocket/releases/latest" target="_blank" rel="noopener noreferrer" style="--techx-download-bg:#0d4dc8" aria-label="Download for Android"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="currentColor"><path d="M17.6 9.48l1.84-3.18a.38.38 0 0 0-.66-.38l-1.86 3.22a11.6 11.6 0 0 0-9.84 0L5.22 5.92a.38.38 0 1 0-.66.38L6.4 9.48A10.8 10.8 0 0 0 1 18h22a10.8 10.8 0 0 0-5.4-8.52zM7 15.25a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5zm10 0a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5z"/></svg><span>Download for Android</span><span class="techx-download-version"></span></a>
             <button class="edit-details-button" type="button">Edit details</button>
-            <button class="profile-button" type="button" aria-label="Alex's profile">
+            <button class="profile-button" type="button" aria-label="Your profile">
               <span class="profile-face" aria-hidden="true">
                 <span class="hair"></span>
                 <span class="face-shade"></span>
@@ -280,36 +280,8 @@
               <button class="sort-btn" type="button">Sort by</button><button class="see-all" type="button">See all</button>
             </div>
 
-            <ul class="transactions-list">
-              <li>
-                <div class="brand brand-spotify"><span>S</span></div>
-                <div class="meta">
-                  <strong>Spotify Premium</strong>
-                  <span>Subscription</span>
-                </div>
-                <div class="amount negative">-$9.99</div>
-                <div class="time-stamp">2:56 PM</div>
-              </li>
-              <li>
-                <div class="brand brand-nike"><span>N</span></div>
-                <div class="meta">
-                  <strong>Nike</strong>
-                  <span>Shopping</span>
-                </div>
-                <div class="amount negative">-$128.00</div>
-                <div class="time-stamp">1:14 PM</div>
-              </li>
-              <li>
-                <div class="brand brand-airlines"><span>U</span></div>
-                <div class="meta">
-                  <strong>United Airlines</strong>
-                  <span>Travel</span>
-                </div>
-                <div class="amount negative">-$412.80</div>
-                <div class="time-stamp">10:32 AM</div>
-              </li>
-            </ul>
-            <p class="transactions-empty" hidden>No matching transactions. Try another search or clear the search field.</p>
+            <ul class="transactions-list"></ul>
+            <p class="transactions-empty">No transactions yet. Add your first expense to see it here.</p>
           </div>
 
           <div class="panel trend-panel">
@@ -334,10 +306,10 @@
         </section>
       </main>
     </div>
-    <script src="script.js" defer></script>
+    <script src="script.js?v=20261226c" defer></script>
     <script src="auth-v4.js" defer></script>
     <script src="auth-ui-v4.js" defer></script>
-    <script src="auth-init-v4.js?v=2" defer></script>
+    <script src="auth-init-v4.js?v=3" defer></script>
     <script src="download-latest.js?v=3" defer></script>
   <footer>  <small>Pocket v1.0.12 &middot; Exchange rates by <a href="https://www.exchangerate-api.com" target="_blank" rel="noopener noreferrer">ExchangeRate-API</a> &middot; <a href="https://tech-x-ventures.github.io/Tech-X-Ventures/" target="_blank" rel="noopener noreferrer">Tech-X-Ventures</a></small></footer></body>
 </html>

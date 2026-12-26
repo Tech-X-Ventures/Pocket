@@ -61,7 +61,7 @@ let sortMode = "default";
 
 /* Pocket P1-1 — Onboarding rewrite (12 Dec 2026).
  * Replaces the old single welcome dialog with a short 3-step first-run flow:
- * 1) your name + display currency, 2) monthly budget, 3) demo data or empty start.
+ * 1) your name + display currency, 2) monthly budget, 3) start empty and add your own data.
  * Saved once in pocketOnboardingV2; skipped on later visits. Never blocks the app:
  * Skip closes it and it is not shown again. Guarded so it never runs twice. */
 (function pocketP1Onboarding() {
@@ -82,29 +82,26 @@ let sortMode = "default";
       '<h2 style="margin:0 0 4px;font-size:22px;">Set up Pocket in a minute</h2>' +
       '<p style="margin:0 0 16px;color:#475569;font-size:14px;">Three quick steps. As a guest your data stays in this browser; sign in to sync it across devices.</p>' +
       '<label style="display:block;font-size:13px;font-weight:600;margin-bottom:4px;">Your name</label>' +
-      '<input id="pob-name" type="text" placeholder="Alex" style="width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:8px;margin-bottom:12px;" />' +
+      '<input id="pob-name" type="text" placeholder="Your name" style="width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:8px;margin-bottom:12px;" />' +
       '<label style="display:block;font-size:13px;font-weight:600;margin-bottom:4px;">Display currency</label>' +
       '<select id="pob-currency" style="width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:8px;margin-bottom:12px;"><option value="INR" selected>INR — Indian Rupee (₹)</option><option value="USD">USD — US Dollar ($)</option><option value="EUR">EUR — Euro (€)</option><option value="GBP">GBP — British Pound (£)</option></select>' +
       '<label style="display:block;font-size:13px;font-weight:600;margin-bottom:4px;">Monthly budget (in your currency)</label>' +
       '<input id="pob-budget" type="number" min="0" step="any" placeholder="e.g. 50000" style="width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:8px;margin-bottom:12px;" />' +
-      '<label style="display:block;font-size:13px;font-weight:600;margin-bottom:8px;">Start with</label>' +
-      '<label style="display:block;font-size:14px;margin-bottom:6px;"><input type="radio" name="pob-start" value="demo" checked /> Demo data (Alex) — explore with sample expenses</label>' +
-      '<label style="display:block;font-size:14px;margin-bottom:16px;"><input type="radio" name="pob-start" value="empty" /> Empty — start from zero</label>' +
       '<div style="display:flex;gap:8px;justify-content:flex-end;"><button id="pob-skip" type="button" style="padding:10px 14px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;cursor:pointer;">Skip</button>' +
       '<button id="pob-finish" type="button" style="padding:10px 16px;border-radius:8px;border:0;background:#111827;color:#fff;cursor:pointer;">Finish setup</button></div></div>';
     function finish(name, currency, budget, start) {
       try {
-        localStorage.setItem(KEY, JSON.stringify({ completed: true, version: 2, name: name || '', currency: currency || 'INR', monthlyBudget: budget || null, start: start || 'demo', at: new Date().toISOString() }));
+        localStorage.setItem(KEY, JSON.stringify({ completed: true, version: 2, name: name || '', currency: currency || 'INR', monthlyBudget: budget || null, start: start || 'empty', at: new Date().toISOString() }));
       } catch (e) {}
-      try { localStorage.setItem('pocketOnboardingChoice', start || 'demo'); } catch (e) {}
+      try { localStorage.setItem('pocketOnboardingChoice', start || 'empty'); } catch (e) {}
       if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
     }
-    overlay.querySelector('#pob-skip').addEventListener('click', function () { finish('', 'INR', null, 'demo'); });
+    overlay.querySelector('#pob-skip').addEventListener('click', function () { finish('', 'INR', null, 'empty'); });
     overlay.querySelector('#pob-finish').addEventListener('click', function () {
       var name = overlay.querySelector('#pob-name').value.trim();
       var currency = overlay.querySelector('#pob-currency').value;
       var budgetRaw = overlay.querySelector('#pob-budget').value;
-      var start = 'demo';
+      var start = 'empty';
       var picked = overlay.querySelector('input[name="pob-start"]:checked');
       if (picked) start = picked.value;
       finish(name, currency, budgetRaw ? Number(budgetRaw) : null, start);
@@ -113,7 +110,7 @@ let sortMode = "default";
   } catch (err) { console.warn('Pocket P1-1 onboarding:', err); }
 })();
 let balancesHidden = false;
-let budgetLimit = 500;
+let budgetLimit = 0;
 let savedAccounts = [];
 const today = new Date();
 const monthShort = new Intl.DateTimeFormat("en-US", { month: "short" });
@@ -123,18 +120,18 @@ const recentMonthLabels = Array.from({ length: 6 }, (_, i) => (
 const defaultDashboardDetails = {
   version: 1,
   greeting: today.getHours() < 12 ? "Good morning" : today.getHours() < 18 ? "Good afternoon" : "Good evening",
-  name: "Alex",
+  name: "there",
   subtitle: "Here's an overview of your finances",
   period: `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}`,
   currency: "INR",
-  isDemo: true,
+  isDemo: false,
   manualRates: false,
-  balance: 1220.16,
-  savings: 12600,
+  balance: 0,
+  savings: 0,
   savingsPeriod: "this month",
-  budgetSpent: 550.79, // derived on render; kept only as a legacy fallback
-  budgetLimit: 500,
-  spendingMonths: [300, 480, 660, 580, 800, 1000].map((amount, i) => ({ label: recentMonthLabels[i], amount })),
+  budgetSpent: 0, // derived on render; kept only as a legacy fallback
+  budgetLimit: 0,
+  spendingMonths: [0, 0, 0, 0, 0, 0].map((amount, i) => ({ label: recentMonthLabels[i], amount })),
   rates: [
     // INR first: it is the default display currency, so a rate must exist
     // before the live feed loads, or every amount would read "Rate unavailable".
@@ -143,15 +140,11 @@ const defaultDashboardDetails = {
     { currency: "TRY", value: 44.32, change: 0.12 },
     { currency: "CNY", value: 7.09, change: 0.08 },
   ],
-  transactions: [
-    { name: "Spotify Premium", category: "Subscription", amount: -9.99, time: "2:56 PM", date: today.toISOString().slice(0, 10) },
-    { name: "Nike", category: "Shopping", amount: -128, time: "1:14 PM", date: today.toISOString().slice(0, 10) },
-    { name: "United Airlines", category: "Travel", amount: -412.8, time: "10:32 AM", date: today.toISOString().slice(0, 10) },
-  ],
+  transactions: [],
   trendCategories: ["Travel", "Eating out"],
   trendSeries: [
-    [20, 42, 38, 58, 45, 70],
-    [30, 48, 36, 55, 62, 82],
+    [0, 0, 0, 0, 0, 0],
+    [0, 0, 0, 0, 0, 0],
   ],
 };
 const currencyCountries = {
@@ -553,9 +546,24 @@ budgetLimit = dashboardDetails.budgetLimit;
         const tx = dashboardDetails.transactions[i];
         return tx && tx.name === d.name && tx.category === d.category && tx.amount === d.amount;
       });
-    if (dashboardDetails.isDemo === true && dashboardDetails.name === "Alex" && !isCanonicalDemo) {
-      dashboardDetails.transactions = CANONICAL_DEMO.map((d) => ({ ...d, date: todayIsoDate() }));
+    if (dashboardDetails.isDemo === true) {
+      // Remove only untouched built-in demo entries; keep any real entries.
+      const before = dashboardDetails.transactions.length;
+      dashboardDetails.transactions = dashboardDetails.transactions.filter((tx) =>
+        !CANONICAL_DEMO.some((d) => tx.name === d.name && tx.category === d.category && tx.amount === d.amount));
+      if (dashboardDetails.transactions.length !== before || isCanonicalDemo) changed = true;
+      if (dashboardDetails.transactions.length === 0) {
+        if (dashboardDetails.balance === 1220.16) dashboardDetails.balance = 0;
+        if (dashboardDetails.savings === 12600) dashboardDetails.savings = 0;
+        if (dashboardDetails.budgetLimit === 500) dashboardDetails.budgetLimit = 0;
+        dashboardDetails.spendingMonths.forEach((m) => { m.amount = 0; });
+        dashboardDetails.trendSeries.forEach((series) => series.fill(0));
+        if (dashboardDetails.name === "Alex") dashboardDetails.name = "there";
+      }
+      dashboardDetails.isDemo = false;
       dashboardDetails.budgetSpent = deriveBudgetSpent();
+      balance = round6(dashboardDetails.balance);
+      budgetLimit = dashboardDetails.budgetLimit;
       changed = true;
     }
     if (changed) {
@@ -1522,8 +1530,11 @@ function applySearch() {
   items.forEach((item) => {
     item.hidden = !item.textContent.toLowerCase().includes(query);
   });
-  document.querySelector(".transactions-empty").hidden =
-    items.some((item) => !item.hidden);
+  const emptyEl = document.querySelector(".transactions-empty");
+  emptyEl.textContent = items.length === 0
+    ? "No transactions yet. Add your first expense to see it here."
+    : "No matching transactions. Try another search or clear the search field.";
+  emptyEl.hidden = items.some((item) => !item.hidden);
 }
 
 function showChat() {
@@ -2911,89 +2922,3 @@ loadExchangeRates();
   });
 })();
 
-/* Pocket P2-7 — Demo persona (12 Dec 2026).
- * The demo only ever showed Alex. This module adds a "Demo persona"
- * switcher in the sidebar: Alex (the original demo), Priya (a student
- * in INR — \u20B932,400 balance, \u20B930,000 monthly budget, small INR
- * expenses), and Empty (start from zero). Alex and Empty use the app's
- * own reset; Priya clones the saved dashboard, rewrites it in INR and
- * saves it through the app's own save, then reloads. The active persona
- * is remembered in pocketPersona. */
-(function pocketP2DemoPersona() {
-  if (window.__pocketP2DemoPersona) return; window.__pocketP2DemoPersona = true;
-  function inrToStore(inr) {
-    try { var rate = getCurrencyRate('INR'); return round6(inr / rate); } catch (e) { return round6(inr / 92.57); }
-  }
-  function loadPriya() {
-    try {
-      var current = null;
-      try { current = JSON.parse(localStorage.getItem('fintech-dashboard-details') || 'null'); } catch (e) {}
-      if (!current || typeof current !== 'object') current = dashboardDetails;
-      if (!current || typeof current !== 'object') return false;
-      var today = todayIsoDate();
-      var priya = JSON.parse(JSON.stringify(current));
-      priya.name = 'Priya';
-      priya.currency = 'INR';
-      priya.isDemo = true;
-      priya.balance = inrToStore(32400);
-      priya.savings = inrToStore(8000);
-      priya.budgetLimit = inrToStore(30000);
-      priya.budgetSpent = inrToStore(4200);
-      priya.transactions = [
-        { name: 'Swiggy', category: 'Food', amount: inrToStore(-299), date: today, time: '12:30 PM' },
-        { name: 'Metro card', category: 'Transport', amount: inrToStore(-60), date: today, time: '9:05 AM' },
-        { name: 'Bookstore', category: 'Shopping', amount: inrToStore(-499), date: today, time: '6:40 PM' },
-        { name: 'Chai point', category: 'Food', amount: inrToStore(-40), date: today, time: '4:15 PM' },
-        { name: 'Monthly allowance', category: 'Deposit', amount: inrToStore(5000), date: today, time: '8:00 AM' }
-      ];
-      saveLocalValue('fintech-dashboard-details', priya);
-      saveLocalValue('fintech-dashboard-budget', priya.budgetLimit);
-      try { localStorage.setItem('pocketPersona', 'priya'); } catch (e) {}
-      return true;
-    } catch (err) { console.warn('Pocket P2-7 Priya:', err); return false; }
-  }
-  window.PocketPersona = { loadPriya: loadPriya };
-  window.addEventListener('load', function () {
-    try {
-      var nav = document.querySelector('.sidebar-nav');
-      if (!nav || document.querySelector('.pocket-persona')) return;
-      var active = null;
-      try { active = localStorage.getItem('pocketPersona'); } catch (e) {}
-      var box = document.createElement('div');
-      box.className = 'pocket-persona';
-      box.style.cssText = 'margin:16px 12px 0;padding:12px;border:1px solid #e2e8f0;border-radius:12px;background:#f8fafc;';
-      var label = document.createElement('p');
-      label.textContent = 'Demo persona';
-      label.style.cssText = 'margin:0 0 8px;font-size:12px;font-weight:700;color:#475569;text-transform:uppercase;letter-spacing:.04em;';
-      box.appendChild(label);
-      var personas = [
-        ['alex', 'Alex \u2014 demo'],
-        ['priya', 'Priya \u2014 student \u00B7 \u20B9'],
-        ['empty', 'Empty \u2014 start fresh']
-      ];
-      personas.forEach(function (pair) {
-        var btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'pocket-persona-btn';
-        btn.dataset.persona = pair[0];
-        btn.textContent = pair[1];
-        btn.setAttribute('aria-pressed', active === pair[0] ? 'true' : 'false');
-        btn.style.cssText = 'display:block;width:100%;text-align:left;margin:0 0 6px;padding:8px 10px;border-radius:8px;border:1px solid #cbd5e1;background:' + (active === pair[0] ? '#e0e7ff' : '#fff') + ';cursor:pointer;font-size:13px;';
-        btn.addEventListener('click', function () {
-          try { localStorage.setItem('pocketPersona', pair[0]); } catch (e) {}
-          if (pair[0] === 'priya') {
-            if (loadPriya()) location.reload();
-            else if (typeof window.PocketToast === 'function') window.PocketToast('Could not load the Priya demo.');
-          } else if (pair[0] === 'empty') {
-            try { window.PocketReset(true); } catch (e) { location.reload(); }
-          } else {
-            try { window.PocketReset(false); } catch (e) { location.reload(); }
-          }
-        });
-        box.appendChild(btn);
-      });
-      nav.insertAdjacentElement('afterend', box);
-      try { renderDemoBadge(); } catch (e) {} // sync badge + persona state now the box exists
-    } catch (err) { console.warn('Pocket P2-7 demo persona:', err); }
-  });
-})();
