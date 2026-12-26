@@ -929,7 +929,7 @@ function showWelcomeDialog() {
 
   const privacy = document.createElement("p");
   privacy.className = "trust-copy";
-  privacy.textContent = "Your profile photo, budget, and account entries are stored only in this browser. Never enter your bank credentials on this page.";
+  privacy.textContent = "Your Pocket data follows your account when you sign in, and a phone number is required for your account. As a guest, your data stays on this device and no phone number is needed. Never enter your bank credentials on this page.";
 
   const actions = document.createElement("div");
   actions.className = "welcome-actions";

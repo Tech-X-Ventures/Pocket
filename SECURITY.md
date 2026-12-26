@@ -17,5 +17,8 @@ issue before sharing it publicly.
 
 ## Scope
 
-Pocket stores your financial data only in your own browser. Reports about
-data exposure, backup import/export, or cross-site scripting are in scope.
+As a guest, your Pocket data stays on your device and no phone number is
+needed. When you sign in with Google or an email code, a phone number is
+required for your account, your data syncs to your account and follows it
+across devices; no other user can see it. Reports about data exposure,
+sign-in, backup import/export, or cross-site scripting are in scope.

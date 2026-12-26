@@ -1,0 +1,241 @@
+/* Tech-X-Ventures account sign-in for Pocket.
+   One account works in PrepPilot, Pocket, Family Health, CodeVault
+   and DevDeck: sign in with Google or with a 6-digit code emailed to
+   you. A phone number is required for the account (the email form
+   asks for it up front; after Google sign-in it is collected before
+   the app opens if the account has none saved). Signing in itself
+   is optional: guest mode needs no phone number and keeps every
+   feature and all existing data on this device exactly as before. */
+(function () {
+  "use strict";
+  var GUEST_KEY = "techx.guest.pocket";
+  // Google sends the browser back to exactly this address (capital P).
+  var GOOGLE_REDIRECT_URL = "https://tech-x-ventures.github.io/Pocket/";
+  var auth = TechXAuth.create({
+    projectUrl: "https://bsszivjcccknkutkeoau.supabase.co",
+    publishableKey: "sb_publishable_nai9TbGZrLz_az-K4Xc2bA_h_FGR1Oh"
+  });
+
+  var statusEl = document.getElementById("techxAccountStatus");
+  var buttonEl = document.getElementById("techxAccountBtn");
+  var currentSession = null;
+
+  function render(session) {
+    currentSession = session || null;
+    var email = currentSession && currentSession.user &&
+      currentSession.user.email;
+    if (statusEl) {
+      statusEl.textContent = statusEl.getAttribute("data-account-short")
+        ? (email || "Guest")
+        : email
+        ? "Signed in as " + email
+        : "You are using Pocket as a guest. Your data stays on this device.";
+    }
+    if (buttonEl) {
+      buttonEl.textContent = email ? "Sign out" : "Sign in";
+      buttonEl.title = email
+        ? "Signed in as " + email
+        : "Sign in with your Tech-X-Ventures account";
+    }
+  }
+
+  var login = TechXAuthUI.create({
+    auth: auth,
+    theme: "pocket",
+    mode: "auto",
+    appName: "Pocket",
+    logoText: "P",
+    tagline: "Expense Tracker",
+    allowGuest: true,
+    appKey: "pocket",
+    googleRedirectUrl: GOOGLE_REDIRECT_URL,
+    onSuccess: function (session) {
+      try { localStorage.removeItem(GUEST_KEY); } catch (e) {}
+      try {
+        if (session && session.user && session.user.id) {
+          localStorage.setItem("techx.profile.owner", session.user.id);
+        }
+      } catch (e) {}
+      render(session);
+      auth.syncProfile("pocket"); // user database row, fire-and-forget
+      auth.startDataSync("pocket"); // app data sync
+    },
+    onGuest: function () {
+      try { localStorage.setItem(GUEST_KEY, "1"); } catch (e) {}
+      render(null);
+    }
+  });
+
+  if (buttonEl) {
+    buttonEl.addEventListener("click", function () {
+      if (currentSession) {
+        auth.signOut().then(function () {
+          // Stay in the app as a guest; do not reopen the login screen.
+          try { localStorage.setItem(GUEST_KEY, "1"); } catch (e) {}
+          render(null);
+        });
+      } else {
+        login.open();
+      }
+    });
+  }
+
+  auth.onAuthChange(function (session) { render(session); });
+
+  function startSignedIn(session) {
+    try { localStorage.removeItem(GUEST_KEY); } catch (e) {}
+    render(session);
+    auth.syncProfile("pocket"); // user database row, fire-and-forget
+    // Existing shared-device guard inside startDataSync: a different
+    // user's local data is cleared, never shown or uploaded, and a
+    // new user starts fresh from their own account.
+    auth.startDataSync("pocket"); // app data sync
+  }
+
+  function signOutAsGuest() {
+    auth.signOut().then(function () {
+      try { localStorage.setItem(GUEST_KEY, "1"); } catch (e) {}
+      render(null);
+    });
+  }
+
+  // A phone number is required for the account. Before the app
+  // opens or any sync starts for a signed-in user, check the
+  // account profile: a saved valid phone goes straight in, no
+  // extra step. Without one, the phone step collects it and saves
+  // it to the profile first; only then does startSignedIn run.
+  // freshLogin marks a just-completed Google sign-in, which always
+  // checks the profile. On a plain app start with a stored
+  // session, this user's own already-collected number on this
+  // device (owner marker must match) is enough to enter, and
+  // syncProfile in startSignedIn saves it to the profile; that
+  // keeps a signed-in user from being locked out while offline.
+  // A previous user's stored number is never used here.
+  function ensurePhoneThenStart(session, freshLogin) {
+    var user = (session && session.user) || {};
+    if (!user.id || typeof auth.getProfile !== "function" ||
+        typeof login.requirePhone !== "function") {
+      startSignedIn(session);
+      return;
+    }
+    render(session);
+    auth.getProfile().then(function (profile) {
+      var saved = typeof auth.normalizePhone === "function"
+        ? auth.normalizePhone(profile && profile.phone) : null;
+      if (saved) {
+        try {
+          localStorage.setItem("techx.profile.phone", saved);
+          localStorage.setItem("techx.profile.owner", user.id);
+        } catch (e) {}
+        startSignedIn(session);
+        return;
+      }
+      if (!freshLogin) {
+        var ownPhone = null;
+        try {
+          if (localStorage.getItem("techx.profile.owner") === user.id &&
+              typeof auth.normalizePhone === "function") {
+            ownPhone = auth.normalizePhone(
+              localStorage.getItem("techx.profile.phone"));
+          }
+        } catch (e) {}
+        if (ownPhone) {
+          startSignedIn(session);
+          return;
+        }
+      }
+      login.requirePhone({
+        session: session,
+        onComplete: function () { startSignedIn(session); },
+        onCancel: signOutAsGuest
+      });
+    }, function () {
+      login.requirePhone({
+        session: session,
+        onComplete: function () { startSignedIn(session); },
+        onCancel: signOutAsGuest
+      });
+    });
+  }
+
+  function stripReturnHash() {
+    try {
+      history.replaceState(null, "", location.pathname + location.search);
+    } catch (e) {}
+  }
+
+  // Never lock anyone out: a stored session (even one due for refresh)
+  // or a previous guest choice goes straight into the app.
+  function startNormally() {
+    var stored = null;
+    try { stored = auth.getSession(); } catch (e) {}
+    var guest = false;
+    try { guest = !!localStorage.getItem(GUEST_KEY); } catch (e) {}
+    render(stored);
+    if (!stored && !guest) login.open();
+    auth.getValidSession().then(function (session) {
+      if (session) {
+        // Phone gate first (no-op when the account already has a
+        // phone saved); sync starts only after it passes.
+        ensurePhoneThenStart(session, false);
+      }
+    });
+  }
+
+  // Returning from Google: the session arrives in the URL hash.
+  // Consume it before the normal start so the login screen never
+  // flashes and sync starts exactly once for this sign-in.
+  var storedBefore = null;
+  try { storedBefore = auth.getSession(); } catch (e) {}
+  render(storedBefore);
+  auth.consumeOAuthReturn().then(function (result) {
+    if (result && result.error) {
+      stripReturnHash();
+      if (storedBefore) { startNormally(); return; }
+      render(null);
+      login.open("Google sign-in did not complete. Please try again, " +
+        "or sign in with the 6-digit code we email you.");
+      return;
+    }
+    if (result && result.session) {
+      stripReturnHash();
+      var session = result.session;
+      var finish = function (ready) {
+        var user = (ready && ready.user) || {};
+        // Name from the Google profile follows the account, and the
+        // profile owner marker keeps a shared device from writing
+        // one user's name or phone to another user's row.
+        var name = user.name ||
+          (user.email ? String(user.email).split("@")[0] : "");
+        try {
+          // A different user on this shared device: drop the
+          // previous user's stored phone before the owner marker
+          // changes, so it can never be shown to or saved for
+          // this user. This user's own saved phone stays.
+          if (user.id &&
+              localStorage.getItem("techx.profile.owner") !== user.id) {
+            localStorage.removeItem("techx.profile.phone");
+          }
+          if (name) localStorage.setItem("techx.profile.name", name);
+          if (user.id) localStorage.setItem("techx.profile.owner", user.id);
+        } catch (e) {}
+        // Phone gate: if the account has no phone saved, collect
+        // and save it before the app opens or sync starts.
+        ensurePhoneThenStart(ready, true);
+      };
+      if (session.user && session.user.id) {
+        finish(session);
+      } else if (typeof auth.refreshSession === "function") {
+        // The profile lookup on return did not complete; one refresh
+        // fills in the user before profile and data sync start.
+        auth.refreshSession().then(finish, function () { finish(session); });
+      } else {
+        finish(session);
+      }
+      return;
+    }
+    startNormally();
+  }, function () {
+    startNormally();
+  });
+})();

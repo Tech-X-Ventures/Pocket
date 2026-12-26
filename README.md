@@ -1,7 +1,7 @@
 # Fintech Dashboard
 **Live link** - https://tech-x-ventures.github.io/Pocket/
 
-A responsive, browser-based personal finance dashboard built with plain HTML, CSS, and JavaScript. It has no build step, no package dependencies, and no backend.
+Live — v1.0.12. A responsive, browser-based personal finance dashboard built with plain HTML, CSS, and JavaScript. It has no build step and no package dependencies. Sign in with Google or with a 6-digit code emailed to you to sync your data across devices, or continue as a guest on this device. A phone number is required for your account; guest use needs no phone number. GitHub sign-in is coming soon.
 
 ## New here? Start here
 
@@ -16,6 +16,7 @@ New to Pocket? Work through the <a href="https://tech-x-ventures.github.io/Pocke
 - Currency selector and converter with currency and country/region labels.
 - Live exchange rates from <a href="https://open.er-api.com/" target="_blank" rel="noopener noreferrer">open.er-api.com</a>. The converter says when a rate is unavailable.
 - Keyboard-friendly dialogs, labelled controls, and reduced-motion support.
+- Sign-in with Google or an email code: your data follows your account and comes back when you sign in again. A phone number is required for your account. Guest use needs no phone number and keeps every feature on this device. One Tech-X-Ventures account works in PrepPilot, Pocket, Family Health, CodeVault and DevDeck.
 
 ## Run locally
 
@@ -26,8 +27,8 @@ For live exchange rates the browser needs an internet connection. If the rate se
 
 ## Data and limitations
 
-- Dashboard details, budgets, accounts, and the profile photo are stored in the browser'"'"'s `localStorage` on the current device and browser profile. Profile photos are downscaled to a small JPEG before saving.
-- There is no server, user authentication, or cloud sync. Browser-local data is not protected as private account data.
+- As a guest, dashboard details, budgets, accounts, and the profile photo stay on the current device. Profile photos are downscaled to a small JPEG before saving.
+- When you sign in with Google or an email code, your Pocket data syncs to your account so you can restore it on any device. A phone number is required for your account: the email form asks for it before sending your code, and after Google sign-in you add it before the app opens if your account has none saved. A new account starts fresh, and no other user can see your data.
 - Bank connections and real money transfers are not supported. Do not enter bank credentials.
 - Exchange rates may be delayed or unavailable and must not be used as financial advice or for real transactions.
 
@@ -37,7 +38,7 @@ Rates come from the free Open Access endpoint of <a href="https://www.exchangera
 
 ## Manual smoke test
 
-There are no automated tests yet. Before merging a change, run through this list:
+Automated tests live in `tests/` (`node --test tests/*.test.mjs`). Before merging a change, also run through this list:
 
 | Run | Expect | Check |
 | --- | --- | --- |
@@ -51,7 +52,9 @@ There are no automated tests yet. Before merging a change, run through this list
 
 - `index.html`: dashboard structure.
 - `styles.css`: layout and styling.
-- `script.js`: interactions, local persistence, and currency conversion.
+- `script.js`: interactions, data saving, and currency conversion.
+- `auth-v4.js`, `auth-ui-v4.js`, `auth-init-v4.js`, `auth-v4.css`: Google and email-code sign-in.
+- `onboarding.html`: getting-started checklist.
 
 ## Roadmap
 
