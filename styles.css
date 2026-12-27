@@ -1894,3 +1894,23 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   .transactions-list li { grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; padding: 12px 2px; }
   .transactions-list .amount { min-width: 0; overflow-wrap: anywhere; text-align: right; }
 }
+
+/* Design audit fix 27 Dec 2026 */
+
+html, body { overflow-x: clip; }
+a:focus-visible, button:focus-visible, input:focus-visible,
+select:focus-visible, textarea:focus-visible, [tabindex]:focus-visible {
+  outline: 2px solid currentColor; outline-offset: 2px;
+}
+blockquote, q { hanging-punctuation: first last; }
+code, pre, kbd, samp, .mono {
+  font-variant-numeric: slashed-zero; font-feature-settings: "zero" 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
