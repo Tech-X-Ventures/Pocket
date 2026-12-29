@@ -5,24 +5,24 @@
   "start_url": "/Pocket/",
   "scope": "/Pocket/",
   "display": "standalone",
-  "background_color": "#065f46",
-  "theme_color": "#065f46",
+  "background_color": "#0d57e2",
+  "theme_color": "#0d57e2",
   "description": "Track daily expenses, budgets and savings in a simple, fast expense tracker. By Tech-X-Ventures.",
   "icons": [
     {
-      "src": "icon-192.png?v=logo1",
+      "src": "icon-192.png?v=logo4",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "icon-512.png?v=logo1",
+      "src": "icon-512.png?v=logo4",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "icon-512.png?v=logo1",
+      "src": "icon-512.png?v=logo4",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
