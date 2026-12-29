@@ -123,7 +123,7 @@
       return;
     }
     render(session);
-    auth.getProfile().then(function (profile) {
+    auth.getProfile("pocket").then(function (profile) {
       var saved = typeof auth.normalizePhone === "function"
         ? auth.normalizePhone(profile && profile.phone) : null;
       if (saved) {
