@@ -28,6 +28,8 @@ const balanceValue = document.querySelector(".balance-value");
 const cardAmount = document.querySelector(".card-amount");
 const transactionList = document.querySelector(".transactions-list");
 const searchInput = document.querySelector(".search-box input");
+const dateFilterInput = document.querySelector("#tx-date-filter");
+const dateClearButton = document.querySelector(".date-clear");
 const menuButton = document.querySelector(".menu-icon");
 const sidebar = document.querySelector(".sidebar");
 const dashboardShell = document.querySelector(".dashboard-shell");
@@ -758,6 +760,7 @@ function renderTransactions() {
     const item = document.createElement("li");
     item.dataset.amount = String(Math.abs(transaction.amount));
     item.dataset.created = String(dashboardDetails.transactions.length - index);
+    item.dataset.date = transaction.date || "";
 
     const brand = document.createElement("div");
     brand.className = `brand ${brandClassFor(transaction.name)}`;
@@ -1526,14 +1529,22 @@ function sortTransactions() {
 
 function applySearch() {
   const query = searchInput.value.trim().toLowerCase();
+  const date = dateFilterInput ? dateFilterInput.value : "";
+  if (dateClearButton) dateClearButton.hidden = !date;
   const items = [...transactionList.children];
   items.forEach((item) => {
-    item.hidden = !item.textContent.toLowerCase().includes(query);
+    const matchesText = item.textContent.toLowerCase().includes(query);
+    const matchesDate = !date || item.dataset.date === date;
+    item.hidden = !(matchesText && matchesDate);
   });
   const emptyEl = document.querySelector(".transactions-empty");
   emptyEl.textContent = items.length === 0
     ? "No transactions yet. Add your first expense to see it here."
-    : "No matching transactions. Try another search or clear the search field.";
+    : date && query
+      ? "No transactions match that search on the selected date. Clear the search or the date to see more."
+      : date
+        ? "No transactions on the selected date. Clear the date to see all transactions."
+        : "No matching transactions. Try another search or clear the search field.";
   emptyEl.hidden = items.some((item) => !item.hidden);
 }
 
@@ -1821,6 +1832,17 @@ document.querySelector(".sort-btn").addEventListener("click", (event) => {
 });
 
 searchInput.addEventListener("input", applySearch);
+if (dateFilterInput) {
+  dateFilterInput.addEventListener("input", applySearch);
+  dateFilterInput.addEventListener("change", applySearch);
+}
+if (dateClearButton) {
+  dateClearButton.addEventListener("click", () => {
+    if (dateFilterInput) dateFilterInput.value = "";
+    applySearch();
+    if (dateFilterInput) dateFilterInput.focus();
+  });
+}
 
 dialog.querySelector(".dialog-close").addEventListener("click", () => dialog.close());
 // Close only when the press AND the click both land on the backdrop. This stops a
@@ -2130,7 +2152,10 @@ loadExchangeRates();
         var showAll = function () {
           try {
             var search = document.querySelector('.transactions-search input, .search-box input');
-            if (search) { search.value = ''; search.dispatchEvent(new Event('input', { bubbles: true })); }
+            if (search) { search.value = ''; }
+            var dateFilter = document.querySelector('#tx-date-filter');
+            if (dateFilter) { dateFilter.value = ''; }
+            if (search) { search.dispatchEvent(new Event('input', { bubbles: true })); }
             var panel = document.querySelector('.transactions-panel');
             if (panel) panel.scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
             if (search) search.focus({ preventScroll: true });
@@ -2283,10 +2308,11 @@ loadExchangeRates();
   window.addEventListener('load', function () {
     try {
       addDates();
+      try { applySearch(); } catch (e) {}
       var origRender = renderTransactions;
       renderTransactions = function () {
         origRender();
-        try { addDates(); } catch (e) {}
+        try { addDates(); applySearch(); } catch (e) {}
       };
     } catch (err) { console.warn('Pocket P1-7 dates (load):', err); }
   });

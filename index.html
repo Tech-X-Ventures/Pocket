@@ -22,7 +22,7 @@
     <meta name="twitter:description" content="A modern expense tracker. Track spending, budgets and transactions in your browser. Free, with sign-in with Google or an email code to sync across devices (a phone number is required for your account).">
     <meta name="twitter:image" content="https://tech-x-ventures.github.io/Pocket/og-image.png">
     <link rel="preload" href="fonts/Inter-latin.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="styles.css?v=20261227a" />
+    <link rel="stylesheet" href="styles.css?v=findbar1" />
     <link rel="stylesheet" href="auth-v4.css?v=devdecklogin1" />
   <link rel="manifest" href="manifest.json" />
 <style id="techx-boot-css">body.techx-booting>*:not(#techx-boot){display:none!important}#techx-boot{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#fff;color:#111;font-family:system-ui,sans-serif;z-index:99999}#techx-boot img{width:84px;height:84px;border-radius:21px;object-fit:cover;box-shadow:0 8px 24px rgba(0,0,0,.18)}#techx-boot h1{font-size:24px;margin:0}#techx-boot p{margin:0;color:#555}#techx-boot .spin{width:28px;height:28px;border:3px solid #ddd;border-top-color:#0d4dc8;border-radius:50%;animation:txspin .8s linear infinite}@keyframes txspin{to{transform:rotate(360deg)}}</style></head>
@@ -97,6 +97,11 @@
               <input type="text" placeholder="Search" />
               <span class="search-icon"></span>
             </label>
+            <div class="date-filter">
+              <label for="tx-date-filter">Date</label>
+              <input type="date" id="tx-date-filter" aria-label="Search transactions by date" />
+              <button type="button" class="date-clear" hidden>Clear</button>
+            </div>
             <button class="action-plain bell-icon" type="button" aria-label="Notifications"></button>
             <button class="action-plain menu-icon" type="button" aria-label="Menu" aria-expanded="true"></button>
             <a class="techx-download-latest" hidden data-techx-download="Pocket" href="https://github.com/Tech-X-Ventures/Pocket/releases/latest" target="_blank" rel="noopener noreferrer" style="--techx-download-bg:#0d4dc8" aria-label="Download for Android"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="currentColor"><path d="M17.6 9.48l1.84-3.18a.38.38 0 0 0-.66-.38l-1.86 3.22a11.6 11.6 0 0 0-9.84 0L5.22 5.92a.38.38 0 1 0-.66.38L6.4 9.48A10.8 10.8 0 0 0 1 18h22a10.8 10.8 0 0 0-5.4-8.52zM7 15.25a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5zm10 0a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5z"/></svg><span>Download for Android</span><span class="techx-download-version"></span></a>
@@ -296,9 +301,9 @@
         </section>
       </main>
     </div>
-    <script src="script.js?v=20261226c" defer></script>
+    <script src="script.js?v=findbar1" defer></script>
     <script src="auth-v4.js?v=devdecklogin1" defer></script>
-    <script src="auth-ui-v4.js?v=devdecklogin1" defer></script>
+    <script src="auth-ui-v4.js?v=findbar1" defer></script>
     <script src="auth-init-v4.js?v=noguest1" defer></script>
     <script src="download-latest.js?v=3" defer></script>
   <footer>  <small>Pocket v1.0.12 &middot; Exchange rates by <a href="https://www.exchangerate-api.com" target="_blank" rel="noopener noreferrer">ExchangeRate-API</a> &middot; <a href="https://tech-x-ventures.github.io/Tech-X-Ventures/" target="_blank" rel="noopener noreferrer">Tech-X-Ventures</a></small></footer></body>

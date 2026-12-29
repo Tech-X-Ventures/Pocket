@@ -442,6 +442,51 @@ select:focus-visible,
   color: rgba(91, 104, 122, 0.8);
 }
 
+/* Transaction search by date (29 Dec 2026): pill matching .search-box. */
+.date-filter {
+  height: 40px;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(122, 140, 175, 0.26);
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  padding: 0 8px 0 14px;
+  gap: 8px;
+  min-width: 0;
+}
+.date-filter label {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+.date-filter input[type="date"] {
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 0.9rem;
+  min-width: 0;
+  max-width: 150px;
+}
+.date-filter:focus-within {
+  outline: 3px solid rgba(13, 79, 216, 0.45);
+  outline-offset: 3px;
+}
+.date-clear {
+  border: none;
+  border-radius: 999px;
+  background: var(--blue-soft);
+  color: var(--dark-blue);
+  font-size: 0.8rem;
+  font-weight: 700;
+  padding: 5px 10px;
+  white-space: nowrap;
+}
+@media (max-width: 760px) {
+  .date-filter { flex: 1 1 220px; }
+  .date-filter input[type="date"] { flex: 1; max-width: none; }
+}
+
 .search-icon {
   position: relative;
   width: 15px;
