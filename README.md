@@ -1,7 +1,7 @@
 # Fintech Dashboard
 **Live link** - https://tech-x-ventures.github.io/Pocket/
 
-Live — v1.0.13. A responsive, browser-based personal finance dashboard built with plain HTML, CSS, and JavaScript. It has no build step and no package dependencies. Sign in with Google or with a 6-digit code emailed to you to sync your data across devices, or continue as a guest on this device. A phone number is required for your account; guest use needs no phone number. GitHub sign-in is coming soon.
+Live — v1.0.12. A responsive, browser-based personal finance dashboard built with plain HTML, CSS, and JavaScript. It has no build step and no package dependencies. Sign in with Google or with a 6-digit code emailed to you to sync your data across devices, or continue as a guest on this device. A phone number is required for your account; guest use needs no phone number. GitHub sign-in is coming soon.
 
 ## New here? Start here
 
