@@ -28,10 +28,10 @@
       currentSession.user.email;
     if (statusEl) {
       statusEl.textContent = statusEl.getAttribute("data-account-short")
-        ? (email || "Guest")
+        ? (email || "Not signed in")
         : email
         ? "Signed in as " + email
-        : "You are using Pocket as a guest. Your data stays on this device.";
+        : "Sign in to continue. Your data stays private to your account.";
     }
     if (buttonEl) {
       buttonEl.textContent = email ? "Sign out" : "Sign in";
@@ -48,7 +48,7 @@
     appName: "Pocket",
     logoText: "P",
     tagline: "Expense Tracker",
-    allowGuest: true,
+    allowGuest: false,
     appKey: "pocket",
     googleRedirectUrl: GOOGLE_REDIRECT_URL,
     onSuccess: function (session) {
@@ -173,10 +173,9 @@
   function startNormally() {
     var stored = null;
     try { stored = auth.getSession(); } catch (e) {}
-    var guest = false;
-    try { guest = !!sessionStorage.getItem(GUEST_KEY); } catch (e) {}
+    try { sessionStorage.removeItem(GUEST_KEY); } catch (e) {}
     render(stored);
-    if (!stored && !guest) login.open();
+    if (!stored) login.open();
     document.body.classList.remove('techx-booting'); var _b=document.getElementById('techx-boot'); if(_b)_b.remove(); // techxBootDone: reveal only after auth decision
     auth.getValidSession().then(function (session) {
       if (session) {

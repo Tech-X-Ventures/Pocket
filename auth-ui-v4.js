@@ -200,7 +200,7 @@
             '</form>' +
             (allowGuest
               ? '<button type="button" class="txa-link-btn txa-phone-guest">' +
-                'Sign out and continue as guest</button>'
+                'Sign out</button>'
               : "") +
             '<p class="txa-account-note">One Tech-X-Ventures account works in ' +
             'PrepPilot, Pocket, Family Health, CodeVault and DevDeck.</p>' +
