@@ -86,14 +86,25 @@
     // profile sync that saves it to the account. Any number an
     // older version saved on this device is deleted on load.
     var pendingPhone = "";
+    var pendingName = "";
     try {
       if (storage) {
         storage.removeItem("techx.profile.phone");
         storage.removeItem("techx.profile.pendingPhone");
+        storage.removeItem("techx.profile.name");
+        storage.removeItem("techx.profile.email");
+        storage.removeItem("techx.profile.pendingName");
+        storage.removeItem("techx.profile.pendingEmail");
       }
     } catch (e) {}
     function setPendingPhone(phone) {
       pendingPhone = phone ? String(phone).trim() : "";
+    }
+    // Name privacy (30 Dec 2026): like the phone, the typed name
+    // lives only in memory until profile sync; it is never saved
+    // on this device or prefilled before sign-in.
+    function setPendingName(name) {
+      pendingName = name ? String(name).trim() : "";
     }
 
     function readStoredSession() {
@@ -398,6 +409,7 @@
         try { dataSyncs[app].stop(); } catch (e) {}
       });
       pendingPhone = "";
+      pendingName = "";
       storeSession(null); // local sign-out always succeeds
       if (!session || !session.accessToken) {
         return Promise.resolve({ remoteOk: false });
@@ -507,7 +519,7 @@
       // a blank value must never erase what another device saved.
       var profileOwner = storedProfile("techx.profile.owner");
       var storedIsOwn = profileOwner === session.user.id;
-      var storedName = storedIsOwn ? storedProfile("techx.profile.name") : "";
+      var storedName = pendingName; // memory only, never device storage
       var sessionName = session.user.name ? String(session.user.name).trim() : "";
       if (storedName || sessionName) body.name = storedName || sessionName;
       // Phone comes only from memory (just typed / just
@@ -572,7 +584,7 @@
       };
       var profileOwner = storedProfile("techx.profile.owner");
       var storedIsOwn = profileOwner === session.user.id;
-      var storedName = storedIsOwn ? storedProfile("techx.profile.name") : "";
+      var storedName = pendingName; // memory only, never device storage
       var sessionName = session.user.name ? String(session.user.name).trim() : "";
       if (storedName || sessionName) body.name = storedName || sessionName;
       upsertAppProfile(session, appName, body);
@@ -1035,6 +1047,7 @@
       onAuthChange: onAuthChange,
       syncProfile: syncProfile,
       setPendingPhone: setPendingPhone,
+      setPendingName: setPendingName,
       updateProfilePhone: updateProfilePhone,
       normalizePhone: normalizePhone,
       getProfile: getProfile,

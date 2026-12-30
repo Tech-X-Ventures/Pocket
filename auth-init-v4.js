@@ -15,6 +15,10 @@
   try {
     localStorage.removeItem("techx.profile.phone");
     localStorage.removeItem("techx.profile.pendingPhone");
+    localStorage.removeItem("techx.profile.name");
+    localStorage.removeItem("techx.profile.email");
+    localStorage.removeItem("techx.profile.pendingName");
+    localStorage.removeItem("techx.profile.pendingEmail");
   } catch (e) {}
   try { localStorage.removeItem("techx.guest.pocket.v2"); localStorage.removeItem("techx.guest.pocket"); } catch (e) {}
   // Google sends the browser back to exactly this address (capital P).
@@ -218,7 +222,9 @@
               localStorage.getItem("techx.profile.owner") !== user.id) {
             localStorage.removeItem("techx.profile.phone");
           }
-          if (name) localStorage.setItem("techx.profile.name", name);
+          // Name privacy: never save the name/email on this device.
+          localStorage.removeItem("techx.profile.name");
+          localStorage.removeItem("techx.profile.email");
           if (user.id) localStorage.setItem("techx.profile.owner", user.id);
         } catch (e) {}
         // Phone gate: if the account has no phone saved, collect
