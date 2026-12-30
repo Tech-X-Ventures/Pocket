@@ -80,6 +80,22 @@
 
     var memorySession = null;
 
+    // Phone privacy (30 Dec 2026): the account phone number is
+    // never stored on this device and never shown. It lives only
+    // in memory between the sign-in form / phone step and the
+    // profile sync that saves it to the account. Any number an
+    // older version saved on this device is deleted on load.
+    var pendingPhone = "";
+    try {
+      if (storage) {
+        storage.removeItem("techx.profile.phone");
+        storage.removeItem("techx.profile.pendingPhone");
+      }
+    } catch (e) {}
+    function setPendingPhone(phone) {
+      pendingPhone = phone ? String(phone).trim() : "";
+    }
+
     function readStoredSession() {
       if (memorySession) return memorySession;
       if (!storage) return null;
@@ -381,6 +397,7 @@
       Object.keys(dataSyncs).forEach(function (app) {
         try { dataSyncs[app].stop(); } catch (e) {}
       });
+      pendingPhone = "";
       storeSession(null); // local sign-out always succeeds
       if (!session || !session.accessToken) {
         return Promise.resolve({ remoteOk: false });
@@ -493,9 +510,9 @@
       var storedName = storedIsOwn ? storedProfile("techx.profile.name") : "";
       var sessionName = session.user.name ? String(session.user.name).trim() : "";
       if (storedName || sessionName) body.name = storedName || sessionName;
-      var storedPhone = storedIsOwn ? storedProfile("techx.profile.phone") : "";
-      var normalizedPhone = normalizePhone(storedPhone);
-      if (normalizedPhone) body.phone = normalizedPhone;
+      // Phone comes only from memory (just typed / just
+      // confirmed on the account), never from device storage.
+      if (pendingPhone) body.phone = pendingPhone;
       function post(payload) {
         return fetchImpl(baseUrl + "/rest/v1/profiles", {
           method: "POST",
@@ -571,8 +588,9 @@
       }).then(function (res) {
         if (!res || !res.ok) return false;
         try {
+          pendingPhone = normalized;
           if (storage) {
-            storage.setItem("techx.profile.phone", normalized);
+            storage.removeItem("techx.profile.phone");
             storage.setItem("techx.profile.owner", session.user.id);
           }
         } catch (e) {}
@@ -1016,6 +1034,7 @@
       signOut: signOut,
       onAuthChange: onAuthChange,
       syncProfile: syncProfile,
+      setPendingPhone: setPendingPhone,
       updateProfilePhone: updateProfilePhone,
       normalizePhone: normalizePhone,
       getProfile: getProfile,

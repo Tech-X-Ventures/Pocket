@@ -257,7 +257,6 @@
     // login, name/phone are saved locally and written to the
     // profiles row by syncProfile so the user can be reached later.
     var NAME_KEY = "techx.profile.name";
-    var PHONE_KEY = "techx.profile.phone";
     var OWNER_KEY = "techx.profile.owner";
     var EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -313,10 +312,11 @@
         phoneInput.value = "";
         return;
       }
+      // Phone privacy: the phone field always opens empty.
+      try { profileStore("techx.profile.phone", ""); } catch (e) {}
       var savedName = profileStore(NAME_KEY);
-      var savedPhone = normalizePhone(profileStore(PHONE_KEY));
       if (savedName && !nameInput.value) nameInput.value = savedName;
-      if (savedPhone && !phoneInput.value) phoneInput.value = savedPhone;
+      phoneInput.value = "";
     }
 
     function announce(msg) { live.textContent = msg; }
@@ -544,7 +544,7 @@
         return;
       }
       profileStore(NAME_KEY, name);
-      profileStore(PHONE_KEY, phone);
+      if (auth.setPendingPhone) auth.setPendingPhone(phone);
       // Not yet attributed to an account: clear any previous
       // owner's marker so an abandoned form can never attach this
       // name/phone to that user. onSuccess sets the real owner.
@@ -625,11 +625,7 @@
       // Prefill only this user's own saved number (owner marker
       // must match the signed-in user). A previous user's number
       // on a shared device is never shown or reused here.
-      var gateId = phoneGate.session && phoneGate.session.user &&
-        phoneGate.session.user.id;
-      var ownPhone = (gateId && profileStore(OWNER_KEY) === gateId)
-        ? normalizePhone(profileStore(PHONE_KEY)) : null;
-      phoneStepInput.value = ownPhone || "";
+      phoneStepInput.value = ""; // never prefilled: phone privacy
       announce("Add your phone number to continue to " + appName + ".");
       setTimeout(function () { phoneStepInput.focus(); }, 50);
     }
@@ -672,7 +668,7 @@
           phoneStepInput.focus();
           return;
         }
-        profileStore(PHONE_KEY, normalized);
+        if (auth.setPendingPhone) auth.setPendingPhone(normalized);
         if (gate.session && gate.session.user && gate.session.user.id) {
           profileStore(OWNER_KEY, gate.session.user.id);
         }

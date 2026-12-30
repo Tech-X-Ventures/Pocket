@@ -10,6 +10,12 @@
   "use strict";
   // Guest is session-only: every fresh open signed-out shows sign-in first.
   var GUEST_KEY = "techx.guest.pocket.session";
+  // Phone privacy: delete any account phone number an older
+  // version saved on this device; it is never stored or shown.
+  try {
+    localStorage.removeItem("techx.profile.phone");
+    localStorage.removeItem("techx.profile.pendingPhone");
+  } catch (e) {}
   try { localStorage.removeItem("techx.guest.pocket.v2"); localStorage.removeItem("techx.guest.pocket"); } catch (e) {}
   // Google sends the browser back to exactly this address (capital P).
   var GOOGLE_REDIRECT_URL = "https://tech-x-ventures.github.io/Pocket/";
@@ -21,16 +27,18 @@
   var statusEl = document.getElementById("techxAccountStatus");
   var buttonEl = document.getElementById("techxAccountBtn");
   var currentSession = null;
+  var phoneSaved = false; // account status shows words, never digits
 
   function render(session) {
     currentSession = session || null;
+    if (!currentSession) phoneSaved = false;
     var email = currentSession && currentSession.user &&
       currentSession.user.email;
     if (statusEl) {
       statusEl.textContent = statusEl.getAttribute("data-account-short")
-        ? (email || "Not signed in")
+        ? (email ? email + (phoneSaved ? " · Phone saved" : "") : "Not signed in")
         : email
-        ? "Signed in as " + email
+        ? "Signed in as " + email + (phoneSaved ? " · Phone saved" : "")
         : "Sign in to continue. Your data stays private to your account.";
     }
     if (buttonEl) {
@@ -52,6 +60,7 @@
     appKey: "pocket",
     googleRedirectUrl: GOOGLE_REDIRECT_URL,
     onSuccess: function (session) {
+      phoneSaved = true; // phone was typed in the sign-in form
       try { sessionStorage.removeItem(GUEST_KEY); } catch (e) {}
       try {
         if (session && session.user && session.user.id) {
@@ -86,6 +95,7 @@
   auth.onAuthChange(function (session) { render(session); });
 
   function startSignedIn(session) {
+    phoneSaved = true;
     try { sessionStorage.removeItem(GUEST_KEY); } catch (e) {}
     render(session);
     auth.syncProfile("pocket"); // user database row, fire-and-forget
@@ -127,27 +137,15 @@
       var saved = typeof auth.normalizePhone === "function"
         ? auth.normalizePhone(profile && profile.phone) : null;
       if (saved) {
+        if (auth.setPendingPhone) auth.setPendingPhone(saved);
         try {
-          localStorage.setItem("techx.profile.phone", saved);
           localStorage.setItem("techx.profile.owner", user.id);
         } catch (e) {}
         startSignedIn(session);
         return;
       }
-      if (!freshLogin) {
-        var ownPhone = null;
-        try {
-          if (localStorage.getItem("techx.profile.owner") === user.id &&
-              typeof auth.normalizePhone === "function") {
-            ownPhone = auth.normalizePhone(
-              localStorage.getItem("techx.profile.phone"));
-          }
-        } catch (e) {}
-        if (ownPhone) {
-          startSignedIn(session);
-          return;
-        }
-      }
+      // Phone privacy: no number is kept on this device, so only
+      // the phone saved on the account passes this gate silently.
       login.requirePhone({
         session: session,
         onComplete: function () { startSignedIn(session); },
