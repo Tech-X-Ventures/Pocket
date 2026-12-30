@@ -2348,12 +2348,12 @@ loadExchangeRates();
     setTimeout(function () { URL.revokeObjectURL(url); if (a.parentNode) a.parentNode.removeChild(a); }, 500);
   }
   /* Pocket encrypted backup crypto:start (17 Dec 2026, security round 3).
-   * Password-encrypted backup envelope: PBKDF2-SHA-256 (>=210k iterations,
+   * Password-encrypted backup envelope: PBKDF2-SHA-256 (600k iterations,
    * random 16-byte salt) derives an AES-GCM-256 key; random 12-byte IV.
    * The plaintext is the same version-1 payload plain export writes, so
    * validateBackup (H3 key whitelist) still runs after decryption. */
   var ENCRYPTED_BACKUP_FORMAT = 'pocket-encrypted-backup';
-  var BACKUP_PBKDF2_ITERATIONS = 210000;
+  var BACKUP_PBKDF2_ITERATIONS = 600000;
   function bytesToBase64(bytes) {
     var binary = '';
     for (var i = 0; i < bytes.length; i += 0x8000) {
