@@ -25,7 +25,8 @@
   var GOOGLE_REDIRECT_URL = "https://tech-x-ventures.github.io/Pocket/";
   var auth = TechXAuth.create({
     projectUrl: "https://bsszivjcccknkutkeoau.supabase.co",
-    publishableKey: "sb_publishable_nai9TbGZrLz_az-K4Xc2bA_h_FGR1Oh"
+    publishableKey: "sb_publishable_nai9TbGZrLz_az-K4Xc2bA_h_FGR1Oh",
+  storageKey: "techx.auth.session.pocket.v1"
   });
 
   var statusEl = document.getElementById("techxAccountStatus");
