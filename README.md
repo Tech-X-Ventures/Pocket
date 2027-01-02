@@ -65,7 +65,7 @@ Automated tests live in `tests/` (`node --test tests/*.test.mjs`). Before mergin
 
 ## **MIT License**
 
-Copyright (c) 2026 Pocket contributors
+Copyright (c) 2026-2027 Tech-X-Ventures
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -84,4 +84,7 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+
+The Tech-X-Ventures name, logo, branding and product content are not covered by the MIT License. All rights reserved.
 
